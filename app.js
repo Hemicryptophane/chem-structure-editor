@@ -445,9 +445,41 @@ function icosaPoints(c, variant) {
   const k = style.bondLength * (variant === 'B' ? 2.4 : 1);
   return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
+// B12Br12 用: 2 回軸の方向から少し傾けて見た向き（x 右、y 下、depth 手前が正、辺の長さ 1）
+const ICOSA_BR = (() => {
+  const H = [[0.006, -0.903, 0.298], [-0.017, -0.670, -0.674], [-0.809, -0.486, -0.116], [-0.500, -0.188, 0.787], [0.500, -0.188, 0.787]];
+  const half = H.map(([x, y, z]) => [x, y, z]);
+  const V = [half[0], half[1], half[2], [0.809, -0.486, -0.116], half[3], half[4],
+             [-0.500, 0.188, -0.787], [0.500, 0.188, -0.787], [-0.809, 0.486, 0.116], [0.809, 0.486, 0.116], [0.017, 0.670, 0.674], [-0.006, 0.903, -0.298]];
+  const E = [];
+  for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) {
+    const d = Math.hypot(V[i][0] - V[j][0], V[i][1] - V[j][1], V[i][2] - V[j][2]);
+    if (d < 1.2) E.push([i, j]);
+  }
+  return { V, E };
+})();
+// ChemDraw で描いた B12Br12 と同じ図: 緑の B、青い Br、奥の辺は細い灰色
+function placeB12Br12(c) {
+  const k = style.bondLength * 3.8;            // かごの辺（元の図と同じく、文字 10 pt に対してこの大きさ）
+  const B_COL = '#3aa53a', BR_COL = '#1f3fff';
+  const ids = ICOSA_BR.V.map(([x, y, z]) => {
+    const a = addAtom(c.x + x * k, c.y + y * k, 'B'); a.color = B_COL; a.depth = z; return a.id;
+  });
+  for (const [i, j] of ICOSA_BR.E) {
+    const b = addBond(ids[i], ids[j], 1);
+    if (ICOSA_BR.V[i][2] + ICOSA_BR.V[j][2] < -0.6) { b.depth = -1; b.thin = true; b.color = '#9a9a9a'; }
+  }
+  ICOSA_BR.V.forEach(([x, y, z], i) => {
+    const n = Math.hypot(x, y, z), L = k * 0.69;
+    const br = addAtom(c.x + x * k + x / n * L, c.y + y * k + y / n * L, 'Br'); br.color = BR_COL;
+    const b = addBond(ids[i], br.id, 1);
+    if (z < -0.2) { b.depth = -1; b.thin = true; }
+  });
+}
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
+  if (variant === 'BBr') return placeB12Br12(c);
   const pts = icosaPoints(c, variant);
   const ids = pts.map(q => {
     const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
@@ -461,7 +493,7 @@ function placeIcosahedron(c, variant) {
   }
   if (variant.startsWith('cute')) {
     const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
-    mol.texts.push({ id: nextId++, x: Math.max(...xs) + style.bondLength * 0.35, y: Math.min(...ys) + style.fontSize * 0.1, size: style.fontSize * 1.4, runs: [{ t: '2\u2212', v: 'n' }] });
+    mol.texts.push({ id: nextId++, x: Math.max(...xs) + style.bondLength * 0.35, y: Math.min(...ys) + style.fontSize * 0.1, size: style.fontSize, runs: [{ t: '2\u2212', v: 'n' }] });
   }
   if (variant === 'dot') {
     // 右上に電荷（2−）。テキストツールでクリックすると書き換えられる
@@ -796,7 +828,7 @@ function drawBond(g, bond) {
   const gA = labelGap(A), gB = labelGap(B);
   const p = { x: A.x + ux * gA, y: A.y + uy * gA };
   const q = { x: B.x - ux * gB, y: B.y - uy * gB };
-  const w = style.lineWidth;
+  const w = style.lineWidth * (bond.thin ? 0.5 : 1);   // thin: 奥の細い線
   const sp = style.bondLength * style.bondSpacing;
   const off = (pt, k) => ({ x: pt.x + nx * k, y: pt.y + ny * k });
 
@@ -1187,8 +1219,9 @@ function render() {
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
   if (tool.kind === 'icosa' && pointer && !drag) {
-    const pts = icosaPoints(pointer, tool.variant);
-    for (const [i, j] of ICOSA.E) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
+    const br = tool.variant === 'BBr', k = style.bondLength * 3.8;
+    const pts = br ? ICOSA_BR.V.map(([x, y]) => ({ x: pointer.x + x * k, y: pointer.y + y * k })) : icosaPoints(pointer, tool.variant);
+    for (const [i, j] of (br ? ICOSA_BR.E : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
   if (drag && drag.chainPreview) {
     const cp = drag.chainPreview;
@@ -1441,7 +1474,7 @@ svg.addEventListener('pointerup', evt => {
     // 凡例: 玉と「= B」の説明文。玉の色は選んでいる色（黒なら淡い赤）
     commit();
     const col = tool.color.toLowerCase() === '#000000' ? '#ee8f8f' : tool.color;
-    const r = style.bondLength * 0.3, size = style.fontSize * 1.4;
+    const r = style.bondLength * 0.3, size = style.fontSize;
     mol.shapes.push({ id: nextId++, c: { x: p.x, y: p.y }, r, color: col, layer: 'front', ball: true });
     mol.texts.push({ id: nextId++, x: p.x + r + size * 0.3, y: p.y + size * 0.35, size, runs: [{ t: '= B', v: 'n' }] });
     changed();
