@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -29,9 +29,15 @@
       <button data-tool="bond1" data-stereo="hash" title="破線"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><line x1="4" y1="17" x2="7" y2="20"/><line x1="7.5" y1="13" x2="10.5" y2="16"/><line x1="11" y1="9" x2="14" y2="12"/><line x1="14.5" y1="5" x2="17.5" y2="8"/><line x1="18" y1="1.5" x2="21" y2="4.5"/></svg></button>
     </div>
     <div class="group" aria-label="環">
+      <button data-tool="chain" title="アルキル鎖（ドラッグで長さを指定）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,15 6.5,9 11,15 15.5,9 20,15"/><text x="17" y="22" font-size="7" fill="currentColor" stroke="none" font-family="Arial">n</text></svg></button>
       <button data-tool="ring" data-size="6" data-aromatic="1" title="ベンゼン環"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2 20.7,7 20.7,17 12,22 3.3,17 3.3,7"/><line x1="12" y1="5.5" x2="17.8" y2="8.8"/><line x1="17.8" y1="15.2" x2="12" y2="18.5"/><line x1="6.2" y1="15.2" x2="6.2" y2="8.8"/></svg></button>
       <button data-tool="ring" data-size="6" title="6員環（シクロヘキサン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2 20.7,7 20.7,17 12,22 3.3,17 3.3,7"/></svg></button>
       <button data-tool="ring" data-size="5" title="5員環（シクロペンタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2.5 21.5,9.4 17.9,20.6 6.1,20.6 2.5,9.4"/></svg></button>
+      <button data-tool="ring" data-size="3" title="3員環（シクロプロパン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="21.5,12.0 7.3,20.2 7.2,3.8"/></svg></button>
+      <button data-tool="ring" data-size="4" title="4員環（シクロブタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="18.7,5.3 18.7,18.7 5.3,18.7 5.3,5.3"/></svg></button>
+      <button data-tool="ring" data-size="7" title="7員環（シクロヘプタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12.0,2.5 19.4,6.1 21.3,14.1 16.1,20.6 7.9,20.6 2.7,14.1 4.6,6.1"/></svg></button>
+      <button data-tool="ring" data-size="8" title="8員環（シクロオクタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12.0,2.5 18.7,5.3 21.5,12.0 18.7,18.7 12.0,21.5 5.3,18.7 2.5,12.0 5.3,5.3"/></svg></button>
+      <button data-tool="ring" data-size="9" title="9員環（シクロノナン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12.0,2.5 18.1,4.7 21.4,10.4 20.2,16.8 15.2,20.9 8.8,20.9 3.8,16.8 2.6,10.4 5.9,4.7"/></svg></button>
     </div>
     <div class="group" aria-label="矢印">
       <button data-tool="arrow" data-arrow="reaction" title="反応矢印"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="12" x2="17" y2="12"/><path d="M22 12 L15 8.5 L16.5 12 L15 15.5 Z" fill="currentColor" stroke-width="1"/></svg></button>
@@ -134,10 +140,10 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=22"></script>
-  <script src="cdx-export.js?v=22"></script>
-  <script src="formula.js?v=22"></script>
-  <script src="export.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="cdx-import.js?v=23"></script>
+  <script src="cdx-export.js?v=23"></script>
+  <script src="formula.js?v=23"></script>
+  <script src="export.js?v=23"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

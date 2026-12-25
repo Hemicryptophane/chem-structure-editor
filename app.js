@@ -356,6 +356,44 @@ function snapAngle(a) {
 }
 
 // =========================================================
+// アルキル鎖（ドラッグした長さだけジグザグに伸ばす）
+// =========================================================
+function chainPoints(from, p, free, fromAtom) {
+  const L = style.bondLength;
+  const adv = L * Math.cos(deg(30)), off = L * Math.sin(deg(30));
+  let th = angleOf(from, p);
+  if (!free) th = snapAngle(th);
+  const n = Math.max(1, Math.round(dist(from, p) / adv));
+  const ux = Math.cos(th), uy = Math.sin(th);
+  // ジグザグの最初の山の向き: 既存の結合から離れる側。なければ上（画面の上方向）に近い側
+  const vx = -uy, vy = ux;
+  let side = vy <= 0 ? 1 : -1; // 上向き（y が小さい）側を先に
+  if (fromAtom && bondsOf(fromAtom.id).length) {
+    const score = sd => {
+      const q = { x: from.x + ux * adv + vx * off * sd, y: from.y + uy * adv + vy * off * sd };
+      return Math.min(...bondsOf(fromAtom.id).map(b => dist(atomById(otherEnd(b, fromAtom.id)), q)));
+    };
+    side = score(1) >= score(-1) ? 1 : -1;
+  }
+  const pts = [];
+  for (let i = 1; i <= n; i++) {
+    const h = i % 2 === 1 ? off * side : 0;
+    pts.push({ x: from.x + ux * adv * i + vx * h, y: from.y + uy * adv * i + vy * h });
+  }
+  return pts;
+}
+
+function placeChain(from, fromAtom, pts) {
+  let prev = fromAtom || addAtom(from.x, from.y);
+  for (const q of pts) {
+    const existing = mol.atoms.find(a => a.id !== prev.id && dist(a, q) < style.bondLength * 0.2);
+    const a = existing || addAtom(q.x, q.y);
+    if (!mol.bonds.some(b => (b.a === prev.id && b.b === a.id) || (b.a === a.id && b.b === prev.id))) addBond(prev.id, a.id, 1);
+    prev = a;
+  }
+}
+
+// =========================================================
 // 環テンプレート
 // =========================================================
 
@@ -404,7 +442,8 @@ function ringVertices(size, hit, p) {
   }
 
   // 空白: クリックした位置を中心に置く（頂点が上）
-  return { verts: around(p, deg(-90), step), shared: [] };
+  // 4員環・8員環は辺が水平になるように半歩回す（正方形・八角形）
+  return { verts: around(p, deg(-90) + (size % 4 === 0 ? step / 2 : 0), step), shared: [] };
 }
 
 function placeRing(size, aromatic, hit, p) {
@@ -1013,6 +1052,12 @@ function render() {
     const ring = ringAt(pointer);
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
+  if (drag && drag.chainPreview) {
+    const cp = drag.chainPreview;
+    el('polyline', { class: 'preview', points: [cp.from, ...cp.pts].map(q => `${q.x},${q.y}`).join(' '), fill: 'none' }, root);
+    const t = el('text', { class: 'angle-label', x: cp.at.x + u(12), y: cp.at.y - u(8), 'font-size': u(13) }, root);
+    t.textContent = `${cp.pts.length}`;
+  }
   if (drag && drag.shapePreview) {
     el('circle', { class: 'preview', cx: drag.shapePreview.c.x, cy: drag.shapePreview.c.y, r: drag.shapePreview.r, fill: 'none' }, root);
   }
@@ -1128,6 +1173,9 @@ svg.addEventListener('pointerdown', evt => {
     drag.mode = 'bracket';
   } else if (tool.kind === 'shape') {
     drag.mode = 'shape';
+  } else if (tool.kind === 'chain') {
+    drag.mode = 'chain';
+    drag.fromAtom = hit && hit.type === 'atom' ? atomById(hit.id) : null;
   } else if (tool.kind === 'bond') {
     drag.mode = 'bond';
     drag.fromAtom = hit && hit.type === 'atom' ? atomById(hit.id) : null;
@@ -1191,6 +1239,10 @@ svg.addEventListener('pointermove', evt => {
   } else if (drag.mode === 'rubber') {
     drag.rubber.x1 = p.x; drag.rubber.y1 = p.y;
     render();
+  } else if (drag.mode === 'chain' && drag.moved) {
+    const from = drag.fromAtom || drag.start;
+    drag.chainPreview = { from, pts: chainPoints(from, p, evt.shiftKey, drag.fromAtom), at: p };
+    render();
   } else if (drag.mode === 'shape' && drag.moved) {
     drag.shapePreview = { c: drag.start, r: dist(drag.start, p) };
     render();
@@ -1244,6 +1296,23 @@ svg.addEventListener('pointerup', evt => {
       hover = null;
       changed();
     }
+    return;
+  }
+
+  if (tool.kind === 'chain') {
+    const from = d.fromAtom || d.start;
+    let pts;
+    if (d.moved) pts = chainPoints(from, p, evt.shiftKey, d.fromAtom);
+    else {
+      // クリックだけ: 原子からなら自動の向きに3本、空白なら右へ3本
+      const th = d.fromAtom && bondsOf(d.fromAtom.id).length ? autoDirection(d.fromAtom, 1) : 0;
+      const L = style.bondLength * Math.cos(deg(30));
+      pts = chainPoints(from, { x: from.x + Math.cos(th) * L * 3, y: from.y + Math.sin(th) * L * 3 }, true, d.fromAtom);
+    }
+    commit();
+    placeChain(from, d.fromAtom, pts);
+    hover = hitTest(p);
+    changed();
     return;
   }
 
@@ -1563,6 +1632,7 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
+  chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
   erase: '原子・結合・矢印・テキスト・括弧・丸をクリックで削除。',
@@ -1588,6 +1658,7 @@ function setTool(t) {
       (tt === 'bracket' && tool.kind === 'bracket') ||
       (tt === 'shape' && tool.kind === 'shape') ||
       (tt === 'fill' && tool.kind === 'fill') ||
+      (tt === 'chain' && tool.kind === 'chain') ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
         (btn.dataset.stereo || null) === (tool.stereo || null)) ||
