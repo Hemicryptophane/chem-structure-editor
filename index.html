@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -111,6 +111,7 @@
       <span class="fs-unit">pt</span>
       <button data-fs-step="1" title="文字を大きく">A＋</button>
     </div>
+    <div id="formula-box" class="formula-box" hidden></div>
     <div id="toast" class="toast" hidden></div>
     <div id="text-editor" class="text-editor" contenteditable="true" spellcheck="false" hidden></div>
   </main>
@@ -120,8 +121,9 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=18"></script>
-  <script src="cdx-export.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="cdx-import.js?v=20"></script>
+  <script src="cdx-export.js?v=20"></script>
+  <script src="formula.js?v=20"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

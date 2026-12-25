@@ -182,3 +182,11 @@ main { position: relative; }
 .fx-group { display: inline-flex; border: 1px solid #d6dae2; border-radius: 6px; overflow: hidden; margin: 0 4px; }
 .fx-group button { border: 0; border-radius: 0; padding: 0 7px; font-size: 12px; }
 .fx-group button.active { background: #e4ecfb; color: #1f5fbf; }
+.atom-label-input { position: absolute; z-index: 20; width: 5em; padding: 1px 3px; font-family: Arial, Helvetica, sans-serif; border: 1.5px solid #3c78e6; border-radius: 4px; background: #fff; outline: none; }
+.formula-box { position: absolute; left: 22px; bottom: 14px; background: rgba(255,255,255,.94); border: 1px solid #e0e4eb; border-radius: 8px; padding: 6px 10px; font-size: 12px; color: #1d2330; user-select: text; min-width: 170px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.formula-box[hidden] { display: none; }
+.formula-box .fb-title { font-size: 11px; color: #5b6475; margin-bottom: 2px; }
+.formula-box .fb-row { display: flex; justify-content: space-between; gap: 12px; line-height: 1.6; }
+.formula-box .fb-row span { color: #5b6475; }
+.formula-box b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.formula-box .fb-warn { color: #b45309; font-size: 11px; margin-top: 2px; }

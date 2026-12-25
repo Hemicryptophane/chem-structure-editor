@@ -708,6 +708,28 @@ function drawAtomLabel(g, atom) {
     return s;
   };
 
+  // 略号（OMe, CO2Me, Ph など）: 数字は下付き。結合が右に出ているときは MeO のように並びを反転
+  const tokens = atom.el.match(/[A-Z][a-z]?\d*|[^A-Z]+/g) || [atom.el];
+  const isNick = !/^[A-Z][a-z]?$/.test(atom.el);
+  if (isNick) {
+    const flip = nbrs.length > 0 && meanDx > 1 && tokens.length > 1;
+    const seq = flip ? [...tokens].reverse() : tokens;
+    let subOn = false;
+    for (const tk of seq) {
+      for (const part of tk.split(/(\d+)/)) {
+        if (!part) continue;
+        const isNum = /^\d+$/.test(part);
+        const sp = addSpan(part, isNum);
+        if (!isNum && subOn) sp.setAttribute('dy', -fs * 0.25);
+        subOn = isNum;
+      }
+    }
+    const head = (tokens[0].match(/^[A-Z][a-z]?/) || [tokens[0]])[0];
+    text.setAttribute('text-anchor', flip ? 'end' : 'start');
+    text.setAttribute('x', flip ? atom.x + fs * (head.length * 0.33) + (tokens[0].length - head.length) * fs * 0.4 : atom.x - fs * (head.length * 0.33));
+    return text;
+  }
+
   // 元素記号の中心が原子の位置に来るように並べる
   if (hLeft) {
     addSpan('H');
@@ -724,7 +746,9 @@ function drawAtomLabel(g, atom) {
       if (h > 1) addSpan(String(h), true);
     }
     text.setAttribute('text-anchor', 'start');
-    text.setAttribute('x', atom.x - fs * (atom.el.length * 0.33));
+    // 略号（OMe など）は最初の元素記号の中心を原子の位置に合わせる
+    const head = (atom.el.match(/^[A-Z][a-z]?/) || [atom.el])[0];
+    text.setAttribute('x', atom.x - fs * (head.length * 0.33));
   }
   return text;
 }
@@ -1041,6 +1065,7 @@ function render() {
 
   document.getElementById('count').textContent =
     `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '') + (mol.texts.length ? `　テキスト ${mol.texts.length}` : '');
+  updateFormulaBox();
   document.getElementById('undo').disabled = !undoStack.length;
   document.getElementById('redo').disabled = !redoStack.length;
 }
@@ -1266,6 +1291,7 @@ svg.addEventListener('pointerup', evt => {
 
   if (tool.kind === 'text') {
     if (d.hit && d.hit.type === 'text') startTextEdit(textById(d.hit.id), false);
+    else if (d.hit && d.hit.type === 'atom') startAtomLabelEdit(atomById(d.hit.id));
     else {
       const sz = tool.fontSize || style.fontSize;
       const t = { id: nextId++, x: p.x, y: p.y + sz * 0.35, runs: [] };
@@ -1543,7 +1569,7 @@ const HINTS = {
   shape: '中心からドラッグして丸を描く（クリックで小さい丸）。色はツールバーの色で選択。選択して「前面へ」「背面へ」で構造式の前後を切り替え。',
   bracket: 'ドラッグで囲んだ範囲に [ ] を描く（クリックで標準の大きさ）。右下の n はテキストなので、テキストツールでクリックして書き換えられます。',
   charge: '原子をクリックで電荷を変更（＋ツールで +1、−ツールで −1 ずつ）。原子にマウスを重ねて + / − キーでも変更できます。',
-  text: 'クリックした場所に文字を入力。入力中は上のボタンで 上付き・下付き を切り替え。Enterで改行、Escか外をクリックで確定。テキストをクリックで再編集。',
+  text: '原子（結合の端）をクリックすると原子記号を入力（OH, NH2, OMe など）。クリックした場所に文字を入力。入力中は上のボタンで 上付き・下付き を切り替え。Enterで改行、Escか外をクリックで確定。テキストをクリックで再編集。',
   arrow: 'ドラッグで矢印を描く（15°刻み、Shiftで自由）。クリックで標準の長さの横向きの矢印。',
   bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックすると 単結合→二重結合→線の位置を反対側→中央→単結合 と切り替え（三重結合は三重結合ツールで）。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
@@ -1924,6 +1950,81 @@ document.getElementById('save-cdx').addEventListener('click', saveCdx);
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveCdx(); }
 });
+
+// =========================================================
+// テキストツールで原子をクリック → 原子記号を入力（ChemDraw と同じ）
+// 「OH」「NH2」は O, N として扱い、H は自動で付く。「OMe」「Ph」などはそのまま略号として表示
+// =========================================================
+const ELEMENT_SET = new Set(('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Ti V Cr Mn Fe Co Ni Cu Zn ' +
+  'Ga Ge As Se Br Kr Rb Sr Zr Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba Pt Au Hg Tl Pb Bi').split(' '));
+function parseAtomLabel(str) {
+  str = str.replace(/\s+/g, '');
+  if (!str) return null;
+  const m = str.match(/^(H\d*)?([A-Z][a-z]?)(H\d*)?$/);
+  if (m && ELEMENT_SET.has(m[2]) && !(m[1] && m[3])) return m[2];
+  return str; // 略号
+}
+let labelInput = null;
+function startAtomLabelEdit(atom) {
+  if (!atom) return;
+  if (labelInput) labelInput.remove();
+  const k = scale();
+  const r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
+  const inp = document.createElement('input');
+  inp.className = 'atom-label-input';
+  inp.value = isLabeled(atom) ? atom.el : '';
+  inp.style.fontSize = Math.max(12, style.fontSize * k) + 'px';
+  inp.style.left = (r.left - mr.left + view.ox + atom.x * k - 4) + 'px';
+  inp.style.top = (r.top - mr.top + view.oy + atom.y * k - style.fontSize * k * 0.8) + 'px';
+  svg.parentElement.appendChild(inp);
+  labelInput = inp;
+  let done = false;
+  const finish = ok => {
+    if (done) return;
+    done = true;
+    const v = inp.value;
+    inp.remove();
+    labelInput = null;
+    if (!ok) return;
+    const el = parseAtomLabel(v);
+    const a = atomById(atom.id);
+    if (!a) return;
+    const newEl = el || 'C';
+    if (newEl === a.el) return;
+    commit();
+    a.el = newEl;
+    changed();
+  };
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
+  setTimeout(() => { inp.focus(); inp.select(); }, 0);
+}
+
+// =========================================================
+// 分子式・分子量（選択中の構造、なければ全体）
+// =========================================================
+function updateFormulaBox() {
+  const box = document.getElementById('formula-box');
+  if (!box || !window.Formula) return;
+  const sel = [...selectedAtomIds()];
+  const atoms = sel.length ? sel.map(atomById).filter(Boolean) : mol.atoms;
+  if (!atoms.length) { box.hidden = true; return; }
+  const r = Formula.compute(atoms, a => implicitH(a));
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  let f = r.parts.map(([e, n]) => esc(e) + (n > 1 ? `<sub>${n}</sub>` : '')).join('');
+  if (r.charge) f += `<sup>${Math.abs(r.charge) > 1 ? Math.abs(r.charge) : ''}${r.charge > 0 ? '+' : '−'}</sup>`;
+  box.innerHTML =
+    `<div class="fb-title">${sel.length ? '選択中の構造' : '全体'}</div>` +
+    `<div class="fb-row"><span>分子式</span><b>${f || '—'}</b></div>` +
+    `<div class="fb-row"><span>分子量</span><b>${r.mw.toFixed(4)}</b></div>` +
+    `<div class="fb-row"><span>精密質量</span><b>${r.exact == null ? '—' : r.exact.toFixed(4)}</b></div>` +
+    (r.unknown.length ? `<div class="fb-warn">計算に入っていない略号: ${esc([...new Set(r.unknown)].join(', '))}</div>` : '');
+  box.hidden = false;
+}
 
 // =========================================================
 // 文字の大きさ（pt）
