@@ -1892,6 +1892,40 @@ function alignSelection(mode) {
 for (const b of document.querySelectorAll('[data-align]')) b.addEventListener('click', () => alignSelection(b.dataset.align));
 
 // =========================================================
+// ChemDraw 形式（.cdx）で保存
+// =========================================================
+let lastFileName = 'structure';
+function saveCdx() {
+  if (editing) finishTextEdit();
+  const labels = new Map();
+  for (const a of mol.atoms) {
+    if (!isLabeled(a)) continue;
+    const h = implicitH(a);
+    labels.set(a.id, a.el + (h ? 'H' + (h > 1 ? h : '') : ''));
+  }
+  try {
+    const buf = CDX.write({ mol, style, labels, textBoxes });
+    const blob = new Blob([buf], { type: 'chemical/x-cdx' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = lastFileName + '.cdx';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast(`「${lastFileName}.cdx」を保存しました（ダウンロードフォルダ）`);
+  } catch (e) {
+    console.error(e);
+    showToast('保存できませんでした: ' + e.message);
+  }
+}
+document.getElementById('save-cdx').addEventListener('click', saveCdx);
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveCdx(); }
+});
+
+// =========================================================
 // 文字の大きさ（pt）
 // =========================================================
 const fontSizeInput = document.getElementById('font-size');
@@ -1955,10 +1989,12 @@ async function openFile(file) {
   try {
     const buf = await file.arrayBuffer();
     const { mol: loaded, nextId: n } = CDX.load(buf, file.name);
-    const total = loaded.atoms.length + loaded.arrows.length + loaded.texts.length + loaded.shapes.length;
+    lastFileName = file.name.replace(/\.[^.]+$/, '') || 'structure';
+    const total = loaded.atoms.length + loaded.arrows.length + loaded.texts.length + loaded.shapes.length + (loaded.fills || []).length;
     if (!total) { showToast('このファイルには読み込める図がありませんでした'); return; }
     commit();
     mol = loaded;
+    if (!mol.fills) mol.fills = [];
     nextId = n;
     selection.clear();
     hover = null;

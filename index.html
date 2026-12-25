@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -88,6 +88,7 @@
       <span class="style-badge" title="結合長 14.4 pt、線幅 0.6 pt、二重結合の間隔 18%、Arial 10 pt">ACS 1996</span>
     </div>
     <div class="group" aria-label="ファイル">
+      <button id="save-cdx" title="ChemDraw 形式（.cdx）で保存（⌘S）">CDXで保存</button>
       <button id="open-file" title="ChemDraw ファイル（.cdx / .cdxml）を開く。描画エリアへのドラッグ＆ドロップでも開けます">開く</button>
       <input type="file" id="file-input" accept=".cdx,.cdxml,.xml" hidden>
     </div>
@@ -119,7 +120,8 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="cdx-import.js?v=18"></script>
+  <script src="cdx-export.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

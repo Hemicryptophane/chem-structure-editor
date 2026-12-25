@@ -54,6 +54,7 @@ const CDX = (() => {
     0x0A35: ['ArrowheadHead', 'int'],
     0x0A36: ['ArrowheadTail', 'int'],
     0x0A37: ['FillType', 'int'],
+    0x0A23: ['CurvePoints', 'curvepoints'],
   };
 
   // バイナリの数値 → CDXML の名前（変換処理を1つにまとめるため）
@@ -104,6 +105,11 @@ const CDX = (() => {
           if (len >= 4) return dv.getInt32(off, true);
           return 0;
         case 'point2d': return { y: dv.getInt32(off, true) / COORD, x: dv.getInt32(off + 4, true) / COORD };
+        case 'curvepoints': {
+          const n = dv.getUint16(off, true), list = [];
+          for (let i = 0; i < n; i++) list.push({ y: dv.getInt32(off + 2 + i * 8, true) / COORD, x: dv.getInt32(off + 6 + i * 8, true) / COORD });
+          return list;
+        }
         case 'point3d': return { x: dv.getInt32(off, true) / COORD, y: dv.getInt32(off + 4, true) / COORD };
         case 'rect': return {
           top: dv.getInt32(off, true) / COORD, left: dv.getInt32(off + 4, true) / COORD,
@@ -220,7 +226,8 @@ const CDX = (() => {
   // 共通の木構造 → エディタのデータ
   // =========================================================
   function toEditor(root) {
-    const out = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [] };
+    const out = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [], fills: [] };
+    const pendingCurves = [];
     let colors = null;   // 色テーブル
     const nodeMap = new Map();   // ChemDraw の id → エディタの原子
     let nextId = 1;
@@ -348,6 +355,18 @@ const CDX = (() => {
           }
           return;
         }
+        case 'curve': {
+          // 塗りつぶした閉じた曲線 → 環の塗りつぶし（頂点が原子と重なるときだけ）
+          const p = obj.props;
+          let pts = p.CurvePoints;
+          if (typeof pts === 'string') {
+            const nums = pts.trim().split(/[\s,]+/).map(Number);
+            pts = [];
+            for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] });
+          }
+          if (Array.isArray(pts) && (p.FillType === 'Solid' || p.FillType === 2)) pendingCurves.push({ pts, color: colorOf(p.color) });
+          return;
+        }
         default: break;
       }
       for (const c of obj.children) walk(c, obj);
@@ -396,6 +415,16 @@ const CDX = (() => {
       const col = colorOf(p.color);
       if (col) bond.color = col;
       out.bonds.push(bond);
+    }
+
+    for (const cv of pendingCurves) {
+      const ring = [];
+      for (const q of cv.pts) {
+        const a = out.atoms.find(at => Math.hypot(at.x - q.x, at.y - q.y) < 0.5);
+        if (!a) { ring.length = 0; break; }
+        if (ring[ring.length - 1] !== a.id && ring[0] !== a.id) ring.push(a.id);
+      }
+      if (ring.length >= 3) out.fills.push({ id: nextId++, atoms: ring, color: cv.color || '#cfd6e4', layer: 'back' });
     }
 
     // 1本ずつの角括弧を、左右の組にまとめる
