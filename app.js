@@ -498,7 +498,7 @@ function placeB12Br12(c) {
     if (kind === 'b') { b.stereo = 'bold'; b.depth = 1; }
   }
 }
-const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f' };
+const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f', 'cute-blue': '#2f6fd6' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
   if (variant === 'BBr') return placeB12Br12(c);
