@@ -162,6 +162,39 @@ function pruneFills() {
     f.atoms.every((id, i) => bondBetween(id, f.atoms[(i + 1) % f.atoms.length])));
 }
 
+// 動かしている原子が別の原子に重なったら、その組を返す（離したときにくっつける）
+function mergeTargets() {
+  const moving = selectedAtomIds();
+  if (!moving.size) return [];
+  const thr = style.bondLength * 0.4, pairs = [], used = new Set();
+  for (const id of moving) {
+    const a = atomById(id);
+    if (!a) continue;
+    let best = null, bd = thr;
+    for (const t of mol.atoms) {
+      if (moving.has(t.id) || used.has(t.id) || bondBetween(a.id, t.id)) continue;
+      const d = dist(a, t);
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (best) { pairs.push([a, best]); used.add(best.id); }
+  }
+  return pairs;
+}
+// 原子 a を原子 t にくっつける: a の結合を t に付け替えて a を消す
+function mergeAtoms(a, t) {
+  if (t.el === 'C' && !t.label && (a.el !== 'C' || a.label)) {
+    for (const k of ['el', 'label', 'charge', 'color']) if (a[k] !== undefined) t[k] = a[k];
+  }
+  for (const b of bondsOf(a.id)) {
+    const other = b.a === a.id ? b.b : b.a;
+    if (other === t.id || bondBetween(other, t.id)) { mol.bonds = mol.bonds.filter(x => x !== b); continue; }
+    if (b.a === a.id) b.a = t.id; else b.b = t.id;
+  }
+  for (const f of mol.fills) f.atoms = f.atoms.map(id => id === a.id ? t.id : id);
+  mol.atoms = mol.atoms.filter(x => x !== a);
+  selection.delete('a' + a.id);
+}
+
 function bondBetween(a, b) {
   return mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
 }
@@ -1127,6 +1160,10 @@ function render() {
     scaleHandle = { x: x1, y: y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
+  if (drag && drag.mode === 'move' && drag.didMove) {
+    // 重なった原子を青い丸で知らせる（離すとくっつく）
+    for (const [, t] of mergeTargets()) el('circle', { class: 'merge-target', cx: t.x, cy: t.y, r: u(9) }, root);
+  }
   if (hover && !drag) {
     if (hover.type === 'atom') {
       const a = atomById(hover.id);
@@ -1436,6 +1473,11 @@ svg.addEventListener('pointerup', evt => {
   const d = drag;
   drag = null;
 
+  if (d.mode === 'move' && d.didMove) {
+    const pairs = mergeTargets();
+    for (const [a, t] of pairs) mergeAtoms(a, t);
+    if (pairs.length) { pruneFills(); showToast('つなげました'); }
+  }
   if (d.mode === 'move' || d.mode === 'rotate' || d.mode === 'scale') {
     if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
     else render();
@@ -1826,7 +1868,7 @@ const HINTS = {
   icosa: 'クリックした位置に正二十面体（12 頂点）を置く。頂点を B などに変えるには、原子に重ねて元素ボタンを押すか、テキストツールで原子をクリック。',
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
-  select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
+  select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動（原子を別の原子に重ねて離すと、つながって結合ができる）。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
   erase: '原子・結合・矢印・テキスト・括弧・丸をクリックで削除。',
   shape: '中心からドラッグして丸を描く（クリックで小さい丸）。色はツールバーの色で選択。選択して「前面へ」「背面へ」で構造式の前後を切り替え。',
   bracket: 'ドラッグで囲んだ範囲に [ ] を描く（クリックで標準の大きさ）。右下の n はテキストなので、テキストツールでクリックして書き換えられます。',
