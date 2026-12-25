@@ -762,6 +762,11 @@ function drawBall(g, a) {
     return;
   }
   const col = validColor(a.color) ? a.color : '#ee8f8f';
+  const r = style.bondLength * 0.2;
+  el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r, fill: ballFill(col), stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
+}
+// 玉の立体的な塗り（放射グラデーション）を用意して、その参照を返す
+function ballFill(col) {
   const id = 'ball-' + col.slice(1).toLowerCase();
   const defs = svg.querySelector('defs');
   if (defs && !defs.querySelector('#' + id)) {
@@ -770,8 +775,7 @@ function drawBall(g, a) {
     el('stop', { offset: '0.45', 'stop-color': col }, rg);
     el('stop', { offset: '1', 'stop-color': col }, rg);
   }
-  const r = style.bondLength * 0.2;
-  el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r, fill: `url(#${id})`, stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
+  return `url(#${id})`;
 }
 
 function drawBondHalo(g, bond) {
@@ -1119,6 +1123,7 @@ function render() {
   // 丸（背面）
   const drawShape = (g, sh) => {
     const col = validColor(sh.color) ? sh.color : '#000';
+    if (sh.ball) return el('circle', { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: ballFill(col), stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
     return el('circle', sh.filled === false
       ? { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: 'none', stroke: col, 'stroke-width': style.lineWidth, style: `stroke:${col}` }
       : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col, ...effectAttrs(sh) }, g);
@@ -1429,6 +1434,18 @@ svg.addEventListener('pointerup', evt => {
       hover = null;
       changed();
     }
+    return;
+  }
+
+  if (tool.kind === 'legend') {
+    // 凡例: 玉と「= B」の説明文。玉の色は選んでいる色（黒なら淡い赤）
+    commit();
+    const col = tool.color.toLowerCase() === '#000000' ? '#ee8f8f' : tool.color;
+    const r = style.bondLength * 0.3, size = style.fontSize * 1.4;
+    mol.shapes.push({ id: nextId++, c: { x: p.x, y: p.y }, r, color: col, layer: 'front', ball: true });
+    mol.texts.push({ id: nextId++, x: p.x + r + size * 0.3, y: p.y + size * 0.35, size, runs: [{ t: '= B', v: 'n' }] });
+    changed();
+    showToast('説明文は、テキストツールでクリックすると書き換えられます');
     return;
   }
 
@@ -1772,6 +1789,7 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
+  legend: '先に色を選んでからクリックすると、玉と「= B」の説明を置く。説明文はテキストツールで書き換え（= BH、= BBr など）。玉は選んで色ボタンで色を変更。',
   icosa: 'クリックした位置に正二十面体（12 頂点）を置く。頂点を B などに変えるには、原子に重ねて元素ボタンを押すか、テキストツールで原子をクリック。',
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
@@ -1800,6 +1818,7 @@ function setTool(t) {
       (tt === 'shape' && tool.kind === 'shape') ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
+      (tt === 'legend' && tool.kind === 'legend') ||
       (tt === 'icosa' && tool.kind === 'icosa' && (btn.dataset.variant || 'plain') === (tool.variant || 'plain')) ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
