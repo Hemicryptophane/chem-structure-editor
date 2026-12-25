@@ -423,10 +423,16 @@ function placeIcosahedron(c, variant) {
   const pts = icosaPoints(c, variant);
   const ids = pts.map(q => {
     const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
-    if (variant === 'dot') a.dot = true;
+    if (variant === 'dot') { a.dot = true; a.depth = q.depth; }
     return a.id;
   });
   for (const [i, j] of ICOSA.E) addBond(ids[i], ids[j], 1);
+  if (variant === 'dot') {
+    // 右上に電荷（2−）。テキストツールでクリックすると書き換えられる
+    const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
+    const r = style.bondLength * 0.2;
+    mol.texts.push({ id: nextId++, corner: true, x: Math.max(...xs) + r + style.fontSize * 0.6, y: Math.min(...ys) - r + style.fontSize * 0.3, runs: [{ t: '2\u2212', v: 'n' }] });
+  }
 }
 
 // =========================================================
@@ -704,6 +710,21 @@ function cycleDoubleBondPos(bond) {
 const validColor = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 const colorAttrs = obj => (obj && validColor(obj.color) ? { style: `color:${obj.color}` } : {});
 
+// 頂点の玉（光が左上から当たったような立体的な丸）。色は原子の色、なければ淡い赤
+function drawBall(g, a) {
+  const col = validColor(a.color) ? a.color : '#ee8f8f';
+  const id = 'ball-' + col.slice(1).toLowerCase();
+  const defs = svg.querySelector('defs');
+  if (defs && !defs.querySelector('#' + id)) {
+    const rg = el('radialGradient', { id, cx: '0.35', cy: '0.32', r: '0.75' }, defs);
+    el('stop', { offset: '0', 'stop-color': '#ffffff' }, rg);
+    el('stop', { offset: '0.45', 'stop-color': col }, rg);
+    el('stop', { offset: '1', 'stop-color': col }, rg);
+  }
+  const r = style.bondLength * 0.2;
+  el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r, fill: `url(#${id})`, stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
+}
+
 function drawBondHalo(g, bond) {
   const A = atomById(bond.a), B = atomById(bond.b);
   const len = dist(A, B) || 1;
@@ -916,6 +937,11 @@ const SCRIPT_OFFSET = { n: 0, sup: -0.38, sub: 0.25 };
 function drawText(g, t) {
   const fs = t.size || style.fontSize;
   const grp = el('g', { class: 'text-obj', ...colorAttrs(t) }, g);
+  if (t.corner) {
+    // イオン全体の電荷を示すかぎ括弧（┐）を文字の左に描く
+    const xr = t.x - fs * 0.15, yt = t.y - fs * 0.75;
+    el('path', { class: 'charge-corner', d: `M${xr - fs * 0.9} ${yt}H${xr}V${yt + fs * 1.1}`, fill: 'none', stroke: 'currentColor', 'stroke-width': style.lineWidth * 1.4 }, grp);
+  }
   const lines = [[]];
   for (const r of t.runs) {
     const parts = r.t.split('\n');
@@ -1053,6 +1079,9 @@ function render() {
   for (const sh of mol.shapes) if (sh.layer !== 'front') drawShape(backG, sh);
 
   // 結合
+  // 奥にある頂点の玉は結合より先に描く
+  const backBallsG = el('g', {}, root);
+  for (const a of mol.atoms) if (a.dot && !isLabeled(a) && a.depth < 0) drawBall(backBallsG, a);
   const bondsG = el('g', { class: 'bond' }, root);
   // 奥の結合（depth<0）を先に、手前の結合（depth>0）を最後に描く。
   // 手前の結合の下には白い縁を敷いて、交差する奥の線だけを途切れさせる
@@ -1064,10 +1093,7 @@ function render() {
   // 原子記号
   const atomsG = el('g', {}, root);
   for (const a of mol.atoms) {
-    if (a.dot && !isLabeled(a)) {
-      // 頂点の黒丸
-      el('circle', { class: 'atom-dot', cx: a.x, cy: a.y, r: style.bondLength * 0.11, ...(validColor(a.color) ? { style: `fill:${a.color}` } : {}) }, atomsG);
-    }
+    if (a.dot && !isLabeled(a) && !(a.depth < 0)) drawBall(atomsG, a);
     const label = isLabeled(a) ? drawAtomLabel(atomsG, a) : null;
     if (a.charge) drawCharge(atomsG, a, label);
   }

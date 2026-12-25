@@ -203,3 +203,4 @@ main { position: relative; }
 #canvas .atom-dot { fill: currentColor; stroke: none; }
 .manual-link { display: inline-flex; align-items: center; padding: 0 10px; height: 32px; border-radius: 6px; color: #1f5fbf; font-size: 14px; font-weight: 600; text-decoration: none; background: #eef3fc; margin-left: 4px; }
 .manual-link:hover { background: #e0e9fa; }
+#canvas .charge-corner { fill: none; stroke: currentColor; }
