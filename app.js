@@ -1827,6 +1827,71 @@ function applyEffect(fx) {
 for (const b of document.querySelectorAll('[data-effect]')) b.addEventListener('click', () => applyEffect(b.dataset.effect));
 
 // =========================================================
+// 整列（左・左右中央・右／上・上下中央・下）
+// 選択したものを「分子ごと・テキストごと・矢印ごと」のまとまりに分けて、外枠をそろえる
+// =========================================================
+function selectionGroups() {
+  const groups = [];
+  const atomIds = new Set(selectedAtomIds());
+  // 分子: つながった原子をひとまとまりに
+  const seen = new Set();
+  for (const id of atomIds) {
+    if (seen.has(id)) continue;
+    const comp = [], stack = [id];
+    seen.add(id);
+    while (stack.length) {
+      const v = stack.pop();
+      comp.push(atomById(v));
+      for (const b of bondsOf(v)) {
+        const w = b.a === v ? b.b : b.a;
+        if (atomIds.has(w) && !seen.has(w)) { seen.add(w); stack.push(w); }
+      }
+    }
+    const pad = style.fontSize * 0.35;
+    groups.push({ pts: comp, box: boxOf(comp.map(a => isLabeled(a) ? [{ x: a.x - pad, y: a.y - pad }, { x: a.x + pad, y: a.y + pad }] : [a]).flat()) });
+  }
+  for (const key of selection) {
+    const id = +key.slice(1);
+    if (key[0] === 't') {
+      const t = textById(id), b = textBoxes.get(id);
+      if (t && b) groups.push({ pts: [t], box: { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height } });
+    } else if (key[0] === 'w') {
+      const ar = arrowById(id);
+      if (ar) groups.push({ pts: [ar.p1, ar.p2], box: boxOf([ar.p1, ar.p2]) });
+    } else if (key[0] === 'k') {
+      const br = bracketById(id);
+      if (br) groups.push({ pts: [br.p1, br.p2], box: boxOf([br.p1, br.p2]) });
+    } else if (key[0] === 'e') {
+      const sh = shapeById(id);
+      if (sh) groups.push({ pts: [sh.c], box: { x0: sh.c.x - sh.r, y0: sh.c.y - sh.r, x1: sh.c.x + sh.r, y1: sh.c.y + sh.r } });
+    }
+  }
+  return groups;
+}
+function boxOf(pts) {
+  return { x0: Math.min(...pts.map(q => q.x)), y0: Math.min(...pts.map(q => q.y)), x1: Math.max(...pts.map(q => q.x)), y1: Math.max(...pts.map(q => q.y)) };
+}
+function alignSelection(mode) {
+  const groups = selectionGroups();
+  if (groups.length < 2) { showToast('そろえたい分子・テキスト・矢印などを2つ以上選んでください（Shift+クリックや範囲選択）'); return; }
+  const all = { x0: Math.min(...groups.map(g => g.box.x0)), x1: Math.max(...groups.map(g => g.box.x1)), y0: Math.min(...groups.map(g => g.box.y0)), y1: Math.max(...groups.map(g => g.box.y1)) };
+  commit();
+  for (const g of groups) {
+    let dx = 0, dy = 0;
+    const b = g.box;
+    if (mode === 'left') dx = all.x0 - b.x0;
+    if (mode === 'right') dx = all.x1 - b.x1;
+    if (mode === 'hcenter') dx = (all.x0 + all.x1) / 2 - (b.x0 + b.x1) / 2;
+    if (mode === 'top') dy = all.y0 - b.y0;
+    if (mode === 'bottom') dy = all.y1 - b.y1;
+    if (mode === 'vcenter') dy = (all.y0 + all.y1) / 2 - (b.y0 + b.y1) / 2;
+    for (const q of g.pts) { q.x += dx; q.y += dy; }
+  }
+  changed();
+}
+for (const b of document.querySelectorAll('[data-align]')) b.addEventListener('click', () => alignSelection(b.dataset.align));
+
+// =========================================================
 // 文字の大きさ（pt）
 // =========================================================
 const fontSizeInput = document.getElementById('font-size');
