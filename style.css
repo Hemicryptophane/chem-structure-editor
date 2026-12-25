@@ -99,3 +99,16 @@ main {
 #canvas * { pointer-events: none; }
 .scale-handle { fill: #fff; stroke: #3c78e6; stroke-width: 1.5; }
 #count { white-space: nowrap; margin-left: 12px; }
+/* 画面操作用の線は拡大率に関係なく同じ太さで表示 */
+.hover-atom, .hover-bond, .selected-bond, .preview, .rubber, .sel-box,
+.rotate-handle circle, .scale-handle { vector-effect: non-scaling-stroke; }
+.style-badge {
+  align-self: center;
+  margin-left: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eef3ff;
+  color: #1747a6;
+  font-size: 12px;
+}
+#zoom-label { min-width: 56px; font-variant-numeric: tabular-nums; }

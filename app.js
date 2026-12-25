@@ -7,13 +7,28 @@
  *  - 元に戻す / やり直し
  * ========================================================= */
 
-// ---------- 見た目の設定（ステップ3で設定画面から変更できるようにする） ----------
-const style = {
-  bondLength: 40,      // 結合の長さ (px)
-  lineWidth: 1.6,      // 線の太さ (px)
-  bondSpacing: 0.18,   // 二重結合の間隔（結合長に対する割合）
-  fontSize: 15,        // 原子記号の大きさ (px)
+// ---------- 見た目の設定 ----------
+// 座標や長さの単位はすべて pt（1/72インチ）。印刷・論文の実寸と同じ。
+// 値は ACS Document 1996（ACS系の論文で標準の書式）に合わせている。
+const STYLE_PRESETS = {
+  ACS1996: {
+    bondLength: 14.4,    // 結合の長さ 0.2 inch = 14.4 pt
+    lineWidth: 0.6,      // 線の太さ 0.6 pt
+    boldWidth: 2.0,      // 太線（くさび等）の太さ 2.0 pt（今後使用）
+    bondSpacing: 0.18,   // 二重結合の間隔 = 結合長の18%
+    marginWidth: 1.6,    // 原子記号まわりの余白 1.6 pt
+    hashSpacing: 2.5,    // 破線くさびの間隔 2.5 pt（今後使用）
+    fontFamily: 'Arial, Helvetica, sans-serif',
+    fontSize: 10,        // 原子記号 Arial 10 pt
+  },
 };
+const style = { ...STYLE_PRESETS.ACS1996 };
+
+// ---------- 画面の表示（拡大率とスクロール位置） ----------
+const PX_PER_PT = 96 / 72;                    // 100% = 実寸
+const view = { zoom: 2, ox: 0, oy: 0 };       // zoom は実寸に対する倍率
+const scale = () => view.zoom * PX_PER_PT;    // 1 pt が画面で何 px か
+const u = px => px / scale();                 // 画面上の px を pt に換算（当たり判定やハンドルの大きさ用）
 
 // ---------- 原子価（暗黙の水素の数を求めるため） ----------
 const VALENCE = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1, B: 3 };
@@ -87,13 +102,18 @@ function implicitH(atom) {
 // 履歴（元に戻す / やり直し）
 // =========================================================
 function snapshot() {
-  return JSON.stringify({ mol, nextId });
+  return JSON.stringify({ unit: 'pt', mol, nextId });
 }
 
 function restore(snap) {
   const data = JSON.parse(snap);
   mol = data.mol;
   nextId = data.nextId;
+  // 以前の版（px 単位・結合長 40px）で描いたデータを pt 単位に直す
+  if (data.unit !== 'pt') {
+    const k = 14.4 / 40;
+    for (const a of mol.atoms) { a.x *= k; a.y *= k; }
+  }
   selection.clear();
   hover = null;
 }
@@ -295,7 +315,7 @@ function setAlternatingDoubleBonds(ringBonds) {
 function hitTest(p) {
   // 環ツールでは辺を優先: 辺の両端付近以外なら、辺の近く（12px以内）で辺を選ぶ
   if (tool.kind === 'ring') {
-    let bestBond = null, bestBD = 12;
+    let bestBond = null, bestBD = u(12);
     for (const b of mol.bonds) {
       const A = atomById(b.a), B = atomById(b.b);
       const len2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2 || 1;
@@ -306,13 +326,13 @@ function hitTest(p) {
     }
     if (bestBond) return bestBond;
   }
-  let best = null, bestD = 10;
+  let best = null, bestD = u(10);
   for (const a of mol.atoms) {
     const d = dist(a, p);
     if (d < bestD) { bestD = d; best = { type: 'atom', id: a.id }; }
   }
   if (best) return best;
-  bestD = 6;
+  bestD = u(6);
   for (const b of mol.bonds) {
     const d = distToSegment(p, atomById(b.a), atomById(b.b));
     if (d < bestD) { bestD = d; best = { type: 'bond', id: b.id }; }
@@ -321,7 +341,7 @@ function hitTest(p) {
 }
 
 function atomNear(p, excludeId) {
-  let best = null, bestD = 10;
+  let best = null, bestD = u(10);
   for (const a of mol.atoms) {
     if (a.id === excludeId) continue;
     const d = dist(a, p);
@@ -332,7 +352,7 @@ function atomNear(p, excludeId) {
 
 function svgPoint(evt) {
   const r = svg.getBoundingClientRect();
-  return { x: evt.clientX - r.left, y: evt.clientY - r.top };
+  return { x: (evt.clientX - r.left - view.ox) / scale(), y: (evt.clientY - r.top - view.oy) / scale() };
 }
 
 // =========================================================
@@ -352,7 +372,7 @@ function isLabeled(atom) {
 
 // 結合の端を、原子記号にかぶらないように縮める量
 function labelGap(atom) {
-  return isLabeled(atom) ? style.fontSize * 0.62 : 0;
+  return isLabeled(atom) ? style.fontSize * 0.36 + style.marginWidth : 0;
 }
 
 function line(g, p, q, width) {
@@ -431,6 +451,7 @@ function drawAtomLabel(g, atom) {
   const text = el('text', {
     class: 'atom-label',
     'font-size': fs,
+    'font-family': style.fontFamily,
     y: atom.y + fs * 0.35,
   }, g);
 
@@ -462,13 +483,14 @@ function drawAtomLabel(g, atom) {
 
 function render() {
   svg.replaceChildren();
+  const root = el('g', { transform: `translate(${view.ox} ${view.oy}) scale(${scale()})` }, svg);
 
   // 選択とホバーの強調（下に敷く）
-  const under = el('g', {}, svg);
+  const under = el('g', {}, root);
   for (const key of selection) {
     if (key[0] === 'a') {
       const a = atomById(+key.slice(1));
-      if (a) el('circle', { class: 'selected-atom', cx: a.x, cy: a.y, r: 9 }, under);
+      if (a) el('circle', { class: 'selected-atom', cx: a.x, cy: a.y, r: u(9) }, under);
     } else {
       const b = bondById(+key.slice(1));
       if (b) {
@@ -483,24 +505,24 @@ function render() {
   const selIds = selectedAtomIds();
   if (tool.kind === 'select' && selIds.size >= 2 && (!drag || drag.mode === 'rotate' || drag.mode === 'scale')) {
     const pts = [...selIds].map(atomById).filter(Boolean);
-    const x0 = Math.min(...pts.map(a => a.x)) - 14, x1 = Math.max(...pts.map(a => a.x)) + 14;
-    const y0 = Math.min(...pts.map(a => a.y)) - 14, y1 = Math.max(...pts.map(a => a.y)) + 14;
+    const x0 = Math.min(...pts.map(a => a.x)) - u(14), x1 = Math.max(...pts.map(a => a.x)) + u(14);
+    const y0 = Math.min(...pts.map(a => a.y)) - u(14), y1 = Math.max(...pts.map(a => a.y)) + u(14);
     el('rect', { class: 'sel-box', x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, under);
-    const hx = (x0 + x1) / 2, hy = y0 - 26;
-    el('line', { class: 'sel-box', x1: hx, y1: y0, x2: hx, y2: hy + 7 }, svg);
-    const h = el('g', { class: 'rotate-handle' }, svg);
-    el('circle', { cx: hx, cy: hy, r: 8 }, h);
-    el('text', { x: hx, y: hy + 4, 'text-anchor': 'middle', class: 'rotate-arrow' }, h).textContent = '↻';
+    const hx = (x0 + x1) / 2, hy = y0 - u(26);
+    el('line', { class: 'sel-box', x1: hx, y1: y0, x2: hx, y2: hy + u(8) }, root);
+    const h = el('g', { class: 'rotate-handle' }, root);
+    el('circle', { cx: hx, cy: hy, r: u(8) }, h);
+    el('text', { x: hx, y: hy + u(4), 'text-anchor': 'middle', 'font-size': u(12), class: 'rotate-arrow' }, h).textContent = '↻';
     rotateHandle = { x: hx, y: hy };
     // 右下の角: 拡大縮小ハンドル
-    el('rect', { class: 'scale-handle', x: x1 - 5, y: y1 - 5, width: 10, height: 10 }, svg);
+    el('rect', { class: 'scale-handle', x: x1 - u(5), y: y1 - u(5), width: u(10), height: u(10) }, root);
     scaleHandle = { x: x1, y: y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
   if (hover && !drag) {
     if (hover.type === 'atom') {
       const a = atomById(hover.id);
-      if (a) el('circle', { class: 'hover-atom', cx: a.x, cy: a.y, r: 8 }, under);
+      if (a) el('circle', { class: 'hover-atom', cx: a.x, cy: a.y, r: u(8) }, under);
     } else {
       const b = bondById(hover.id);
       if (b) {
@@ -514,30 +536,30 @@ function render() {
   }
 
   // 結合
-  const bondsG = el('g', { class: 'bond' }, svg);
+  const bondsG = el('g', { class: 'bond' }, root);
   for (const b of mol.bonds) drawBond(bondsG, b);
 
   // 原子記号
-  const atomsG = el('g', {}, svg);
+  const atomsG = el('g', {}, root);
   for (const a of mol.atoms) if (isLabeled(a)) drawAtomLabel(atomsG, a);
 
   // 環ツールのプレビュー（薄い点線の環）
   if (tool.kind === 'ring' && pointer && !drag) {
     const { verts } = ringVertices(tool.size, hover, pointer);
-    el('polygon', { class: 'preview', points: verts.map(v => `${v.x},${v.y}`).join(' '), fill: 'none' }, svg);
+    el('polygon', { class: 'preview', points: verts.map(v => `${v.x},${v.y}`).join(' '), fill: 'none' }, root);
   }
 
   // ドラッグ中のプレビュー
   if (drag && drag.preview) {
     const { from, to } = drag.preview;
-    el('line', { class: 'preview', x1: from.x, y1: from.y, x2: to.x, y2: to.y }, svg);
+    el('line', { class: 'preview', x1: from.x, y1: from.y, x2: to.x, y2: to.y }, root);
   }
   if (drag && drag.mode === 'scale' && drag.factor !== undefined) {
-    const t = el('text', { class: 'angle-label', x: drag.last.x + 14, y: drag.last.y + 18 }, svg);
+    const t = el('text', { class: 'angle-label', x: drag.last.x + u(14), y: drag.last.y + u(18), 'font-size': u(12) }, root);
     t.textContent = `${Math.round(drag.factor * 100)}%`;
   }
   if (drag && drag.mode === 'rotate' && drag.angleDeg !== undefined) {
-    const t = el('text', { class: 'angle-label', x: drag.last.x + 14, y: drag.last.y - 10 }, svg);
+    const t = el('text', { class: 'angle-label', x: drag.last.x + u(14), y: drag.last.y - u(10), 'font-size': u(12) }, root);
     t.textContent = `${Math.round(drag.angleDeg)}°`;
   }
   if (drag && drag.rubber) {
@@ -546,7 +568,7 @@ function render() {
       class: 'rubber',
       x: Math.min(r.x0, r.x1), y: Math.min(r.y0, r.y1),
       width: Math.abs(r.x1 - r.x0), height: Math.abs(r.y1 - r.y0),
-    }, svg);
+    }, root);
   }
 
   document.getElementById('count').textContent =
@@ -565,7 +587,7 @@ svg.addEventListener('pointerdown', evt => {
   const hit = hitTest(p);
   drag = { start: p, hit, moved: false, before: snapshot() };
 
-  if (tool.kind === 'select' && scaleHandle && dist(p, scaleHandle) <= 10) {
+  if (tool.kind === 'select' && scaleHandle && dist(p, scaleHandle) <= u(10)) {
     drag.mode = 'scale';
     drag.center = { x: scaleHandle.cx, y: scaleHandle.cy };
     drag.startD = dist(drag.center, p) || 1;
@@ -575,7 +597,7 @@ svg.addEventListener('pointerdown', evt => {
     return;
   }
 
-  if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= 10) {
+  if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= u(10)) {
     const ids = [...selectedAtomIds()];
     const pts = ids.map(atomById);
     drag.mode = 'rotate';
@@ -620,7 +642,7 @@ svg.addEventListener('pointermove', evt => {
     if (tool.kind === 'ring' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
     return;
   }
-  if (dist(p, drag.start) > 4) drag.moved = true;
+  if (dist(p, drag.start) > u(4)) drag.moved = true;
 
   if (drag.mode === 'scale') {
     let f = Math.max(0.1, dist(drag.center, p) / drag.startD);
@@ -926,6 +948,39 @@ document.getElementById('clear').addEventListener('click', () => {
 });
 
 // =========================================================
+// 表示の拡大縮小とスクロール
+// =========================================================
+function setZoom(z, cx, cy) {
+  z = Math.min(8, Math.max(0.25, z));
+  const r = svg.getBoundingClientRect();
+  if (cx === undefined) { cx = r.width / 2; cy = r.height / 2; }
+  // (cx, cy) の位置にあるものが動かないように拡大する
+  const mx = (cx - view.ox) / scale(), my = (cy - view.oy) / scale();
+  view.zoom = z;
+  view.ox = cx - mx * scale();
+  view.oy = cy - my * scale();
+  document.getElementById('zoom-label').textContent = `${Math.round(z * 100)}%`;
+  render();
+}
+
+// トラックパッドの2本指スクロールで移動、ピンチ（または ⌘/Ctrl+ホイール）で拡大縮小
+svg.addEventListener('wheel', evt => {
+  evt.preventDefault();
+  const r = svg.getBoundingClientRect();
+  if (evt.ctrlKey || evt.metaKey) {
+    setZoom(view.zoom * Math.exp(-evt.deltaY * 0.01), evt.clientX - r.left, evt.clientY - r.top);
+  } else {
+    view.ox -= evt.deltaX;
+    view.oy -= evt.deltaY;
+    render();
+  }
+}, { passive: false });
+
+document.getElementById('zoom-in').addEventListener('click', () => setZoom(view.zoom * 1.25));
+document.getElementById('zoom-out').addEventListener('click', () => setZoom(view.zoom / 1.25));
+document.getElementById('zoom-label').addEventListener('click', () => setZoom(1));
+
+// =========================================================
 // 起動
 // =========================================================
 try {
@@ -937,4 +992,4 @@ setTool({ kind: 'bond', order: 1 });
 render();
 
 // テスト用に外から触れるようにしておく
-window.chemEditor = { get mol() { return mol; }, style, undo, redo };
+window.chemEditor = { get mol() { return mol; }, style, view, scale, undo, redo };
