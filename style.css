@@ -208,3 +208,4 @@ main { position: relative; }
 .style-select { height: 30px; border: 1px solid #c9d6f0; background: #eef3fc; color: #1f5fbf; border-radius: 15px; padding: 0 8px; font-size: 13px; font-weight: 600; margin: auto 4px; }
 
 #canvas .merge-target { fill: rgba(90, 130, 240, 0.4); stroke: #4a72e8; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+#canvas .ball-sel { fill: rgba(60, 120, 230, 0.18); stroke: #3c78e6; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }

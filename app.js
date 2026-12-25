@@ -1209,6 +1209,12 @@ function render() {
     const label = isLabeled(a) ? drawAtomLabel(atomsG, a) : null;
     if (a.charge) drawCharge(atomsG, a, label);
   }
+  // 選んだ玉（頂点の丸）は手前に青い輪を出して、選ばれていることがわかるようにする
+  for (const key of selection) {
+    if (key[0] !== 'a') continue;
+    const a = atomById(+key.slice(1));
+    if (a && a.dot && !isLabeled(a)) el('circle', { class: 'ball-sel', cx: a.x, cy: a.y, r: style.bondLength * 0.2 + u(3) }, atomsG);
+  }
 
   // テキスト
   textBoxes = new Map();
