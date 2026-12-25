@@ -40,7 +40,7 @@ const u = px => px / scale();                 // 画面上の px を pt に換�
 const VALENCE = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1, B: 3 };
 
 // ---------- データ ----------
-let mol = { atoms: [], bonds: [], arrows: [] };
+let mol = { atoms: [], bonds: [], arrows: [], texts: [] };
 let nextId = 1;
 const undoStack = [];
 const redoStack = [];
@@ -53,6 +53,8 @@ let selection = new Set();   // 'a12' / 'b5' のような文字列
 let pointer = null;          // マウスの現在位置（環のプレビュー用）
 let rotateHandle = null;     // 回転ハンドルの位置
 let scaleHandle = null;      // 拡大縮小ハンドルの位置
+let textBoxes = new Map();   // テキストの表示範囲（当たり判定用）
+let editing = null;          // 入力中のテキスト { id, isNew }
 
 const svg = document.getElementById('canvas');
 const NS = 'http://www.w3.org/2000/svg';
@@ -65,6 +67,7 @@ const bondById = id => mol.bonds.find(b => b.id === id);
 const bondsOf = id => mol.bonds.filter(b => b.a === id || b.b === id);
 const otherEnd = (bond, id) => (bond.a === id ? bond.b : bond.a);
 const arrowById = id => mol.arrows.find(a => a.id === id);
+const textById = id => mol.texts.find(t => t.id === id);
 const findBond = (a, b) => mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
 
 function addAtom(x, y, el = 'C') {
@@ -113,6 +116,11 @@ function deleteHit(hit) {
   if (hit.type === 'atom') deleteAtom(hit.id);
   else if (hit.type === 'bond') deleteBond(hit.id);
   else if (hit.type === 'arrow') deleteArrow(hit.id);
+  else if (hit.type === 'text') deleteText(hit.id);
+}
+
+function deleteText(id) {
+  mol.texts = mol.texts.filter(t => t.id !== id);
 }
 
 function implicitH(atom) {
@@ -133,12 +141,14 @@ function restore(snap) {
   const data = JSON.parse(snap);
   mol = data.mol;
   if (!mol.arrows) mol.arrows = [];
+  if (!mol.texts) mol.texts = [];
   nextId = data.nextId;
   // 以前の版（px 単位・結合長 40px）で描いたデータを pt 単位に直す
   if (data.unit !== 'pt') {
     const k = 14.4 / 40;
     for (const a of mol.atoms) { a.x *= k; a.y *= k; }
     for (const ar of mol.arrows) for (const q of [ar.p1, ar.p2]) { q.x *= k; q.y *= k; }
+    for (const t of mol.texts) { t.x *= k; t.y *= k; }
   }
   selection.clear();
   hover = null;
@@ -352,6 +362,12 @@ function hitTest(p) {
     }
     if (bestBond) return bestBond;
   }
+  for (const [id, b] of textBoxes) {
+    const m = u(3);
+    if (p.x >= b.x - m && p.x <= b.x + b.width + m && p.y >= b.y - m && p.y <= b.y + b.height + m) {
+      return { type: 'text', id };
+    }
+  }
   let best = null, bestD = u(10);
   for (const a of mol.atoms) {
     const d = dist(a, p);
@@ -554,6 +570,37 @@ function drawArrow(g, ar, cls) {
   el('path', { d: `M ${pt(p2)} L ${pt(at(p2, -L, W))} L ${pt(at(p2, -C, 0))} L ${pt(at(p2, -L, -W))} Z`, 'stroke-width': w / 2 }, grp);
 }
 
+// テキストを描く。runs: [{ t: 文字列, v: 'n' | 'sup' | 'sub' }]、'\n' で改行
+const SCRIPT_OFFSET = { n: 0, sup: -0.38, sub: 0.25 };
+function drawText(g, t) {
+  const fs = style.fontSize;
+  const grp = el('g', { class: 'text-obj' }, g);
+  const lines = [[]];
+  for (const r of t.runs) {
+    const parts = r.t.split('\n');
+    parts.forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push({ t: part, v: r.v });
+    });
+  }
+  lines.forEach((runs, i) => {
+    const text = el('text', {
+      class: 'free-text', x: t.x, y: t.y + i * fs * 1.2,
+      'font-size': fs, 'font-family': style.fontFamily,
+    }, grp);
+    let cur = 0;
+    for (const r of runs) {
+      const target = SCRIPT_OFFSET[r.v] * fs;
+      const attrs = { dy: target - cur };
+      if (r.v !== 'n') attrs['font-size'] = fs * 0.7;
+      el('tspan', attrs, text).textContent = r.t;
+      cur = target;
+    }
+    if (!runs.length) text.textContent = '\u200b';
+  });
+  return grp;
+}
+
 function render() {
   svg.replaceChildren();
   const root = el('g', { transform: `translate(${view.ox} ${view.oy}) scale(${scale()})` }, svg);
@@ -564,6 +611,8 @@ function render() {
     if (key[0] === 'a') {
       const a = atomById(+key.slice(1));
       if (a) el('circle', { class: 'selected-atom', cx: a.x, cy: a.y, r: u(9) }, under);
+    } else if (key[0] === 't') {
+      // テキストの選択枠はテキストを描いた後に textBoxes から描く（下で処理）
     } else if (key[0] === 'w') {
       const ar = arrowById(+key.slice(1));
       if (ar) el('line', { class: 'selected-bond', x1: ar.p1.x, y1: ar.p1.y, x2: ar.p2.x, y2: ar.p2.y, 'stroke-width': 10 }, under);
@@ -621,10 +670,31 @@ function render() {
   const atomsG = el('g', {}, root);
   for (const a of mol.atoms) if (isLabeled(a)) drawAtomLabel(atomsG, a);
 
+  // テキスト
+  textBoxes = new Map();
+  const textsG = el('g', {}, root);
+  for (const t of mol.texts) {
+    if (editing && editing.id === t.id) continue;
+    const grp = drawText(textsG, t);
+    try { textBoxes.set(t.id, grp.getBBox()); } catch (e) { /* 非表示時 */ }
+  }
+
   // 矢印
   const arrowsG = el('g', {}, root);
   for (const ar of mol.arrows) drawArrow(arrowsG, ar);
   if (drag && drag.arrowPreview) drawArrow(root, drag.arrowPreview, 'arrow arrow-preview');
+
+  // テキストの選択・ホバーの枠
+  for (const [id, b] of textBoxes) {
+    const sel = selection.has('t' + id);
+    const hov = hover && hover.type === 'text' && hover.id === id && !drag;
+    if (sel || hov) {
+      el('rect', {
+        class: sel ? 'text-sel' : 'text-hover',
+        x: b.x - u(2), y: b.y - u(2), width: b.width + u(4), height: b.height + u(4),
+      }, under);
+    }
+  }
 
   // 環ツールのプレビュー（薄い点線の環）
   if (tool.kind === 'ring' && pointer && !drag) {
@@ -655,7 +725,7 @@ function render() {
   }
 
   document.getElementById('count').textContent =
-    `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '');
+    `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '') + (mol.texts.length ? `　テキスト ${mol.texts.length}` : '');
   document.getElementById('undo').disabled = !undoStack.length;
   document.getElementById('redo').disabled = !redoStack.length;
 }
@@ -665,6 +735,7 @@ function render() {
 // =========================================================
 svg.addEventListener('pointerdown', evt => {
   if (evt.button !== 0) return;
+  if (editing) { finishTextEdit(); return; }   // 入力中に外をクリック → 確定
   svg.setPointerCapture(evt.pointerId);
   const p = svgPoint(evt);
   const hit = hitTest(p);
@@ -696,7 +767,7 @@ svg.addEventListener('pointerdown', evt => {
 
   if (tool.kind === 'select') {
     if (hit) {
-      const key = { atom: 'a', bond: 'b', arrow: 'w' }[hit.type] + hit.id;
+      const key = { atom: 'a', bond: 'b', arrow: 'w', text: 't' }[hit.type] + hit.id;
       if (evt.shiftKey) {
         selection.has(key) ? selection.delete(key) : selection.add(key);
       } else if (!selection.has(key)) {
@@ -804,6 +875,7 @@ svg.addEventListener('pointerup', evt => {
       if (inside(atomById(b.a)) && inside(atomById(b.b))) selection.add('b' + b.id);
     }
     for (const ar of mol.arrows) if (inside(ar.p1) && inside(ar.p2)) selection.add('w' + ar.id);
+    for (const t of mol.texts) if (inside(t)) selection.add('t' + t.id);
     render();
     return;
   }
@@ -814,6 +886,15 @@ svg.addEventListener('pointerup', evt => {
       deleteHit(d.hit);
       hover = null;
       changed();
+    }
+    return;
+  }
+
+  if (tool.kind === 'text') {
+    if (d.hit && d.hit.type === 'text') startTextEdit(textById(d.hit.id), false);
+    else {
+      const t = { id: nextId++, x: p.x, y: p.y + style.fontSize * 0.35, runs: [] };
+      startTextEdit(t, true);
     }
     return;
   }
@@ -913,9 +994,13 @@ function arrowEndFromDrag(start, p, free) {
 function selectedPoints() {
   const pts = [...selectedAtomIds()].map(atomById).filter(Boolean);
   for (const key of selection) {
-    if (key[0] !== 'w') continue;
-    const ar = arrowById(+key.slice(1));
-    if (ar) pts.push(ar.p1, ar.p2);
+    if (key[0] === 'w') {
+      const ar = arrowById(+key.slice(1));
+      if (ar) pts.push(ar.p1, ar.p2);
+    } else if (key[0] === 't') {
+      const t = textById(+key.slice(1));
+      if (t) pts.push(t);
+    }
   }
   return pts;
 }
@@ -938,6 +1023,7 @@ svg.addEventListener('dblclick', evt => {
   const hit = hitTest(svgPoint(evt));
   if (!hit) return;
   if (hit.type === 'arrow') { selection = new Set(['w' + hit.id]); render(); return; }
+  if (hit.type === 'text') { startTextEdit(textById(hit.id), false); return; }
   const start = hit.type === 'atom' ? hit.id : bondById(hit.id).a;
   const seen = new Set([start]);
   const queue = [start];
@@ -964,6 +1050,7 @@ svg.addEventListener('pointerleave', () => {
 const ELEMENT_KEYS = { c: 'C', h: 'H', n: 'N', o: 'O', s: 'S', p: 'P', f: 'F', l: 'Cl', b: 'Br', i: 'I' };
 
 document.addEventListener('keydown', evt => {
+  if (editing || (evt.target && evt.target.isContentEditable)) return;   // テキスト入力中はショートカット無効
   const mod = evt.metaKey || evt.ctrlKey;
   if (mod && evt.key.toLowerCase() === 'z') {
     evt.preventDefault();
@@ -973,7 +1060,7 @@ document.addEventListener('keydown', evt => {
   if (mod && evt.key.toLowerCase() === 'y') { evt.preventDefault(); redo(); return; }
   if (mod && evt.key.toLowerCase() === 'a') {
     evt.preventDefault();
-    selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id), ...mol.arrows.map(a => 'w' + a.id)]);
+    selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id), ...mol.arrows.map(a => 'w' + a.id), ...mol.texts.map(t => 't' + t.id)]);
     setTool({ kind: 'select' });
     return;
   }
@@ -986,6 +1073,7 @@ document.addEventListener('keydown', evt => {
       for (const key of selection) {
         if (key[0] === 'b') deleteBond(+key.slice(1));
         if (key[0] === 'w') deleteArrow(+key.slice(1));
+        if (key[0] === 't') deleteText(+key.slice(1));
       }
       for (const key of selection) {
         if (key[0] === 'a') deleteAtom(+key.slice(1));
@@ -1021,7 +1109,8 @@ document.addEventListener('keydown', evt => {
     return;
   }
 
-  if (k === 'v') setTool({ kind: 'select' });
+  if (k === 't' && !(hover && hover.type === 'atom')) setTool({ kind: 'text' });
+  else if (k === 'v') setTool({ kind: 'select' });
   else if (k === 'e') setTool({ kind: 'erase' });
   else if (k === '1' || k === '2' || k === '3') setTool({ kind: 'bond', order: +k });
 });
@@ -1031,7 +1120,8 @@ document.addEventListener('keydown', evt => {
 // =========================================================
 const HINTS = {
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
-  erase: '原子・結合・矢印をクリックで削除。',
+  erase: '原子・結合・矢印・テキストをクリックで削除。',
+  text: 'クリックした場所に文字を入力。入力中は上のボタンで 上付き・下付き を切り替え。Enterで改行、Escか外をクリックで確定。テキストをクリックで再編集。',
   arrow: 'ドラッグで矢印を描く（15°刻み、Shiftで自由）。クリックで標準の長さの横向きの矢印。',
   bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックすると 単結合→二重結合→線の位置を反対側→中央→単結合 と切り替え（三重結合は三重結合ツールで）。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
@@ -1046,6 +1136,7 @@ function setTool(t) {
       (tt === 'select' && tool.kind === 'select') ||
       (tt === 'erase' && tool.kind === 'erase') ||
       (tt === 'arrow' && tool.kind === 'arrow' && btn.dataset.arrow === tool.arrow) ||
+      (tt === 'text' && tool.kind === 'text') ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order) ||
       (tt === 'atom' && tool.kind === 'atom' && btn.dataset.el === tool.el) ||
       (tt === 'ring' && tool.kind === 'ring' && +btn.dataset.size === tool.size &&
@@ -1071,9 +1162,152 @@ document.getElementById('redo').addEventListener('click', redo);
 document.getElementById('clear').addEventListener('click', () => {
   if (!mol.atoms.length) return;
   commit();
-  mol = { atoms: [], bonds: [], arrows: [] };
+  mol = { atoms: [], bonds: [], arrows: [], texts: [] };
   selection.clear();
   changed();
+});
+
+// =========================================================
+// テキストの入力（画面に重ねた入力欄で編集し、確定したら図に戻す）
+// =========================================================
+const textEditor = document.getElementById('text-editor');
+const textBar = document.getElementById('text-bar');
+
+const escapeHtml = str => str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function runsToHtml(runs) {
+  return runs.map(r => {
+    const h = escapeHtml(r.t).replace(/\n/g, '<br>');
+    return r.v === 'sup' ? `<sup>${h}</sup>` : r.v === 'sub' ? `<sub>${h}</sub>` : h;
+  }).join('');
+}
+
+// 入力欄の中身を runs に変換する
+function htmlToRuns(root) {
+  const runs = [];
+  const push = (t, v) => {
+    if (!t) return;
+    const last = runs[runs.length - 1];
+    if (last && last.v === v) last.t += t; else runs.push({ t, v });
+  };
+  const walk = (node, v, isFirstBlock) => {
+    for (const [i, c] of [...node.childNodes].entries()) {
+      if (c.nodeType === Node.TEXT_NODE) { push(c.textContent.replace(/\u200b/g, ''), v); continue; }
+      if (c.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = c.tagName;
+      if (tag === 'BR') { push('\n', v); continue; }
+      let nv = v;
+      if (tag === 'SUP') nv = 'sup';
+      else if (tag === 'SUB') nv = 'sub';
+      else if (c.style && c.style.verticalAlign === 'super') nv = 'sup';
+      else if (c.style && c.style.verticalAlign === 'sub') nv = 'sub';
+      const block = tag === 'DIV' || tag === 'P';
+      if (block && (runs.length || i > 0)) push('\n', 'n');
+      walk(c, nv, false);
+    }
+  };
+  walk(root, 'n', true);
+  // 末尾の改行を取り除く
+  while (runs.length) {
+    const last = runs[runs.length - 1];
+    last.t = last.t.replace(/\n+$/, '');
+    if (last.t) break;
+    runs.pop();
+  }
+  return runs;
+}
+
+function startTextEdit(t, isNew) {
+  if (!t) return;
+  editing = { id: t.id, isNew, obj: t };
+  selection.clear();
+  render();
+  const r = svg.getBoundingClientRect();
+  const mr = svg.parentElement.getBoundingClientRect();
+  const k = scale();
+  const fsPx = style.fontSize * k;
+  textEditor.style.fontSize = fsPx + 'px';
+  textEditor.style.fontFamily = style.fontFamily;
+  textEditor.style.left = (r.left - mr.left + view.ox + t.x * k - 3) + 'px';
+  textEditor.style.top = (r.top - mr.top + view.oy + t.y * k - fsPx * 1.02 - 2) + 'px';
+  textEditor.innerHTML = runsToHtml(t.runs);
+  textEditor.hidden = false;
+  textBar.hidden = false;
+  positionTextBar();
+  textEditor.focus();
+  // カーソルを末尾へ
+  const sel = window.getSelection();
+  sel.selectAllChildren(textEditor);
+  sel.collapseToEnd();
+  updateScriptButtons();
+}
+
+function positionTextBar() {
+  textBar.style.left = textEditor.style.left;
+  textBar.style.top = (parseFloat(textEditor.style.top) - 40) + 'px';
+}
+
+function finishTextEdit(cancel = false) {
+  if (!editing) return;
+  const { obj, isNew } = editing;
+  const runs = cancel ? obj.runs : htmlToRuns(textEditor);
+  editing = null;
+  textEditor.hidden = true;
+  textBar.hidden = true;
+  textEditor.innerHTML = '';
+  const empty = !runs.some(r => r.t.trim());
+  const changedText = JSON.stringify(runs) !== JSON.stringify(obj.runs);
+  if (isNew) {
+    if (!empty && !cancel) { commit(); obj.runs = runs; mol.texts.push(obj); changed(); return; }
+  } else if (changedText) {
+    commit();
+    if (empty) deleteText(obj.id); else obj.runs = runs;
+    changed();
+    return;
+  }
+  render();
+}
+
+// 選択中の文字（またはこれから打つ文字）を 標準 / 上付き / 下付き にする
+function setScript(v) {
+  textEditor.focus();
+  const isSup = document.queryCommandState('superscript');
+  const isSub = document.queryCommandState('subscript');
+  if (isSup) document.execCommand('superscript');
+  if (isSub) document.execCommand('subscript');
+  if (v === 'sup') document.execCommand('superscript');
+  if (v === 'sub') document.execCommand('subscript');
+  updateScriptButtons();
+}
+
+function updateScriptButtons() {
+  if (!editing) return;
+  const sup = document.queryCommandState('superscript');
+  const sub = document.queryCommandState('subscript');
+  for (const b of textBar.querySelectorAll('button')) {
+    const v = b.dataset.script;
+    b.classList.toggle('active', (v === 'sup' && sup) || (v === 'sub' && sub) || (v === 'n' && !sup && !sub));
+  }
+}
+
+for (const b of textBar.querySelectorAll('button')) {
+  b.addEventListener('mousedown', e => e.preventDefault());   // 入力欄のフォーカスを保つ
+  b.addEventListener('click', () => setScript(b.dataset.script));
+}
+textEditor.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); finishTextEdit(); return; }
+  const mod = e.metaKey || e.ctrlKey;
+  // ⌘+Shift+= で上付き、⌘+= で下付き（ChemDraw と同じ）、⌘+0 で標準
+  if (mod && (e.key === '+' || (e.key === '=' && e.shiftKey))) { e.preventDefault(); setScript('sup'); return; }
+  if (mod && e.key === '=') { e.preventDefault(); setScript('sub'); return; }
+  if (mod && e.key === '0') { e.preventDefault(); setScript('n'); return; }
+  e.stopPropagation();
+});
+textEditor.addEventListener('keyup', updateScriptButtons);
+textEditor.addEventListener('mouseup', updateScriptButtons);
+textEditor.addEventListener('blur', () => {
+  // ツールバーのボタンを押したときはフォーカスが戻るので、少し待ってから確定
+  setTimeout(() => { if (editing && document.activeElement !== textEditor) finishTextEdit(); }, 150);
 });
 
 // =========================================================
