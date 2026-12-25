@@ -177,3 +177,8 @@ main { position: relative; }
 .text-bar .fs-unit { align-self: center; font-size: 12px; color: #5b6475; margin-right: 2px; }
 .fs-main { display: flex; align-items: center; gap: 3px; font-size: 12px; color: #5b6475; margin: 0 4px; }
 .fs-main input { width: 48px; height: 26px; font: 13px -apple-system, sans-serif; border: 1px solid #d6dae2; border-radius: 6px; padding: 0 4px; color: #1d2330; }
+#canvas .ring-fill { stroke: none; }
+#canvas .fill-preview { stroke: none; }
+.fx-group { display: inline-flex; border: 1px solid #d6dae2; border-radius: 6px; overflow: hidden; margin: 0 4px; }
+.fx-group button { border: 0; border-radius: 0; padding: 0 7px; font-size: 12px; }
+.fx-group button.active { background: #e4ecfb; color: #1f5fbf; }

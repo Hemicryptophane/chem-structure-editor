@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -44,8 +44,15 @@
     </div>
     <div class="group" aria-label="丸と色">
       <button data-tool="shape" title="丸（塗りつぶし円）"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button>
-      <button id="to-front" title="選択した丸を構造式の前面へ">前面へ</button>
-      <button id="to-back" title="選択した丸を構造式の背面へ">背面へ</button>
+      <button data-tool="fill" title="環の塗りつぶし（環の内側をクリック）"><svg viewBox="0 0 24 24"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <button id="to-front" title="選択した丸・塗りを構造式の前面へ">前面へ</button>
+      <button id="to-back" title="選択した丸・塗りを構造式の背面へ">背面へ</button>
+      <span class="fx-group" title="塗りつぶしと丸の装飾">
+        <button data-effect="none" class="active" title="装飾なし">なし</button>
+        <button data-effect="shadow" title="影をつける">影</button>
+        <button data-effect="glow" title="光彩（光り輝くようなぼかし）">光彩</button>
+        <button data-effect="shine" title="つや（左上から光が当たったような光沢）">つや</button>
+      </span>
       <button class="swatch active" data-color="#000000" title="黒"></button>
       <button class="swatch" data-color="#d62728" title="赤"></button>
       <button class="swatch" data-color="#1f5fbf" title="青"></button>
@@ -104,7 +111,7 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="cdx-import.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

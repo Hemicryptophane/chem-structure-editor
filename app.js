@@ -40,13 +40,13 @@ const u = px => px / scale();                 // 画面上の px を pt に換�
 const VALENCE = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1, B: 3 };
 
 // ---------- データ ----------
-let mol = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [] };
+let mol = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [], fills: [] };
 let nextId = 1;
 const undoStack = [];
 const redoStack = [];
 
 // ---------- 操作の状態 ----------
-let tool = { kind: 'bond', order: 1, el: 'C', size: 6, aromatic: true, arrow: 'reaction', color: '#000000' };
+let tool = { kind: 'bond', order: 1, el: 'C', size: 6, aromatic: true, arrow: 'reaction', color: '#000000', effect: 'none' };
 let hover = null;            // { type: 'atom'|'bond', id }
 let drag = null;             // ドラッグ中の情報
 let selection = new Set();   // 'a12' / 'b5' のような文字列
@@ -72,6 +72,7 @@ const arrowById = id => mol.arrows.find(a => a.id === id);
 const textById = id => mol.texts.find(t => t.id === id);
 const bracketById = id => mol.brackets.find(b => b.id === id);
 const shapeById = id => mol.shapes.find(s => s.id === id);
+const fillById = id => mol.fills.find(f => f.id === id);
 const findBond = (a, b) => mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
 
 function addAtom(x, y, el = 'C') {
@@ -123,7 +124,71 @@ function deleteHit(hit) {
   else if (hit.type === 'text') deleteText(hit.id);
   else if (hit.type === 'bracket') deleteBracket(hit.id);
   else if (hit.type === 'shape') deleteShape(hit.id);
+  else if (hit.type === 'fill') deleteFill(hit.id);
 }
+
+function deleteFill(id) {
+  mol.fills = mol.fills.filter(f => f.id !== id);
+}
+
+// 環の塗りつぶし: 原子や結合が消えて環でなくなったものを取り除く
+function pruneFills() {
+  mol.fills = mol.fills.filter(f => f.atoms.every(id => atomById(id)) &&
+    f.atoms.every((id, i) => bondBetween(id, f.atoms[(i + 1) % f.atoms.length])));
+}
+
+function bondBetween(a, b) {
+  return mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+}
+
+function polygonArea(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; s += p.x * q.y - q.x * p.y; }
+  return Math.abs(s) / 2;
+}
+
+function pointInPolygon(p, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// 点 p を囲む一番小さい環（原子 id の並び）を探す
+function ringAt(p) {
+  const adj = new Map(mol.atoms.map(a => [a.id, []]));
+  for (const b of mol.bonds) { adj.get(b.a)?.push(b.b); adj.get(b.b)?.push(b.a); }
+  const seen = new Set();
+  let best = null, bestArea = Infinity;
+  for (const b of mol.bonds) {
+    // 結合 b を使わずに b.a から b.b への最短経路 → 環
+    const prev = new Map([[b.a, null]]);
+    const queue = [b.a];
+    while (queue.length && !prev.has(b.b)) {
+      const v = queue.shift();
+      for (const w of adj.get(v) || []) {
+        if (prev.has(w) || (v === b.a && w === b.b)) continue;
+        prev.set(w, v); queue.push(w);
+      }
+    }
+    if (!prev.has(b.b)) continue;
+    const ring = [];
+    for (let v = b.b; v !== null; v = prev.get(v)) ring.push(v);
+    if (ring.length < 3 || ring.length > 20) continue;
+    const key = [...ring].sort((x, y) => x - y).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const pts = ring.map(atomById);
+    if (!pointInPolygon(p, pts)) continue;
+    const area = polygonArea(pts);
+    if (area < bestArea) { bestArea = area; best = ring; }
+  }
+  return best;
+}
+
+const ringKey = ring => [...ring].sort((x, y) => x - y).join(',');
 
 function deleteShape(id) {
   mol.shapes = mol.shapes.filter(s => s.id !== id);
@@ -181,6 +246,7 @@ function restore(snap) {
   if (!mol.texts) mol.texts = [];
   if (!mol.brackets) mol.brackets = [];
   if (!mol.shapes) mol.shapes = [];
+  if (!mol.fills) mol.fills = [];
   nextId = data.nextId;
   // 以前の版（px 単位・結合長 40px）で描いたデータを pt 単位に直す
   if (data.unit !== 'pt') {
@@ -388,6 +454,54 @@ function setAlternatingDoubleBonds(ringBonds) {
 // =========================================================
 // 当たり判定
 // =========================================================
+// ---------------------------------------------------------
+// 塗りつぶしと装飾（影・光彩・つや）
+// ---------------------------------------------------------
+const EFFECTS = ['none', 'shadow', 'glow', 'shine'];
+function fillColor() {
+  return tool.color.toLowerCase() === '#000000' ? '#cfd6e4' : tool.color;
+}
+function effectAttrs(obj) {
+  if (obj.effect === 'shadow') return { filter: 'url(#fx-shadow)' };
+  if (obj.effect === 'glow') return { filter: 'url(#fx-glow)' };
+  return {};
+}
+// 影と光彩のフィルター。ぼかしの大きさは結合の長さに合わせる
+function drawEffectDefs() {
+  const defs = el('defs', {}, svg);
+  const L = style.bondLength;
+  const sh = el('filter', { id: 'fx-shadow', x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+  el('feDropShadow', { dx: L * 0.12, dy: L * 0.16, stdDeviation: L * 0.12, 'flood-color': '#000', 'flood-opacity': 0.4 }, sh);
+  const gl = el('filter', { id: 'fx-glow', x: '-100%', y: '-100%', width: '300%', height: '300%' }, defs);
+  el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: L * 0.3, result: 'b1' }, gl);
+  el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: L * 0.1, result: 'b2' }, gl);
+  const m = el('feMerge', {}, gl);
+  el('feMergeNode', { in: 'b1' }, m);
+  el('feMergeNode', { in: 'b1' }, m);
+  el('feMergeNode', { in: 'b2' }, m);
+  el('feMergeNode', { in: 'SourceGraphic' }, m);
+}
+// 環の塗りつぶしを描く
+function drawFill(g, f) {
+  const pts = f.atoms.map(atomById);
+  const col = validColor(f.color) ? f.color : '#cfd6e4';
+  const points = pts.map(a => `${a.x},${a.y}`).join(' ');
+  el('polygon', { class: 'ring-fill', points, fill: col, ...effectAttrs(f) }, g);
+  if (f.effect === 'shine') {
+    // つや: 左上から白く光るグラデーションを重ねる
+    const gid = 'fx-shine-' + f.id;
+    const defs = svg.querySelector('defs');
+    const xs = pts.map(a => a.x), ys = pts.map(a => a.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const r = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.75;
+    const rg = el('radialGradient', { id: gid, gradientUnits: 'userSpaceOnUse', cx: cx - r * 0.3, cy: cy - r * 0.35, r }, defs);
+    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': 0.9 }, rg);
+    el('stop', { offset: '0.45', 'stop-color': '#fff', 'stop-opacity': 0.25 }, rg);
+    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': 0 }, rg);
+    el('polygon', { class: 'ring-fill', points, fill: `url(#${gid})` }, g);
+  }
+}
+
 function hitTest(p) {
   // 環ツールでは辺を優先: 辺の両端付近以外なら、辺の近く（12px以内）で辺を選ぶ
   if (tool.kind === 'ring') {
@@ -437,6 +551,11 @@ function hitTest(p) {
   const shapes = [...mol.shapes].sort((a, b) => (a.layer === 'front' ? 0 : 1) - (b.layer === 'front' ? 0 : 1));
   for (const sh of shapes) {
     if (dist(p, sh.c) <= sh.r + u(3)) return { type: 'shape', id: sh.id };
+  }
+  // 環の塗りつぶし: 前面・後から塗ったものを優先
+  const fills = [...mol.fills].reverse().sort((a, b) => (a.layer === 'front' ? 0 : 1) - (b.layer === 'front' ? 0 : 1));
+  for (const f of fills) {
+    if (pointInPolygon(p, f.atoms.map(atomById))) return { type: 'fill', id: f.id };
   }
   return best;
 }
@@ -727,7 +846,9 @@ function drawBracket(g, br, cls) {
 }
 
 function render() {
+  pruneFills();
   svg.replaceChildren();
+  drawEffectDefs();
   const root = el('g', { transform: `translate(${view.ox} ${view.oy}) scale(${scale()})` }, svg);
 
   // 選択とホバーの強調（下に敷く）
@@ -817,9 +938,10 @@ function render() {
     const col = validColor(sh.color) ? sh.color : '#000';
     return el('circle', sh.filled === false
       ? { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: 'none', stroke: col, 'stroke-width': style.lineWidth, style: `stroke:${col}` }
-      : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col }, g);
+      : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col, ...effectAttrs(sh) }, g);
   };
   const backG = el('g', {}, root);
+  for (const f of mol.fills) if (f.layer !== 'front') drawFill(backG, f);
   for (const sh of mol.shapes) if (sh.layer !== 'front') drawShape(backG, sh);
 
   // 結合
@@ -854,7 +976,19 @@ function render() {
 
   // 丸（前面）
   const frontG = el('g', {}, root);
+  for (const f of mol.fills) if (f.layer === 'front') drawFill(frontG, f);
   for (const sh of mol.shapes) if (sh.layer === 'front') drawShape(frontG, sh);
+  // 塗りつぶしの選択・ホバー
+  for (const f of mol.fills) {
+    const sel = selection.has('f' + f.id);
+    const hov = hover && hover.type === 'fill' && hover.id === f.id && !drag;
+    if (sel || hov) el('polygon', { class: 'shape-sel', points: f.atoms.map(atomById).map(a => `${a.x},${a.y}`).join(' '), opacity: sel ? 1 : 0.5 }, root);
+  }
+  // 塗りつぶしツールのプレビュー
+  if (tool.kind === 'fill' && pointer && !drag) {
+    const ring = ringAt(pointer);
+    if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
+  }
   if (drag && drag.shapePreview) {
     el('circle', { class: 'preview', cx: drag.shapePreview.c.x, cy: drag.shapePreview.c.y, r: drag.shapePreview.r, fill: 'none' }, root);
   }
@@ -950,7 +1084,7 @@ svg.addEventListener('pointerdown', evt => {
 
   if (tool.kind === 'select') {
     if (hit) {
-      const key = { atom: 'a', bond: 'b', arrow: 'w', text: 't', bracket: 'k', shape: 'e' }[hit.type] + hit.id;
+      const key = { atom: 'a', bond: 'b', arrow: 'w', text: 't', bracket: 'k', shape: 'e', fill: 'f' }[hit.type] + hit.id;
       if (evt.shiftKey) {
         selection.has(key) ? selection.delete(key) : selection.add(key);
       } else if (!selection.has(key)) {
@@ -981,7 +1115,7 @@ svg.addEventListener('pointermove', evt => {
   if (!drag) {
     const h = hitTest(p);
     pointer = p;
-    if (tool.kind === 'ring' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
+    if (tool.kind === 'ring' || tool.kind === 'fill' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
     return;
   }
   if (dist(p, drag.start) > u(4)) drag.moved = true;
@@ -1073,6 +1207,7 @@ svg.addEventListener('pointerup', evt => {
     for (const t of mol.texts) if (inside(t)) selection.add('t' + t.id);
     for (const br of mol.brackets) if (inside(br.p1) && inside(br.p2)) selection.add('k' + br.id);
     for (const sh of mol.shapes) if (inside(sh.c)) selection.add('e' + sh.id);
+    for (const f of mol.fills) if (f.atoms.every(id => inside(atomById(id)))) selection.add('f' + f.id);
     render();
     return;
   }
@@ -1087,10 +1222,26 @@ svg.addEventListener('pointerup', evt => {
     return;
   }
 
+  if (tool.kind === 'fill') {
+    const ring = ringAt(p);
+    if (!ring) return;
+    commit();
+    const old = mol.fills.find(f => ringKey(f.atoms) === ringKey(ring));
+    if (old) {
+      // 同じ色・同じ装飾でもう一度クリックすると塗りを消す
+      if (old.color === fillColor() && (old.effect || 'none') === tool.effect) deleteFill(old.id);
+      else { old.color = fillColor(); old.effect = tool.effect; }
+    } else {
+      mol.fills.push({ id: nextId++, atoms: ring, color: fillColor(), effect: tool.effect, layer: 'back' });
+    }
+    changed();
+    return;
+  }
+
   if (tool.kind === 'shape') {
     commit();
     const r = d.moved ? Math.max(u(3), dist(d.start, p)) : style.bondLength * 0.35;
-    mol.shapes.push({ id: nextId++, c: { x: d.start.x, y: d.start.y }, r, color: tool.color, layer: 'back' });
+    mol.shapes.push({ id: nextId++, c: { x: d.start.x, y: d.start.y }, r, color: tool.color, layer: 'back', effect: tool.effect });
     changed();
     return;
   }
@@ -1277,6 +1428,7 @@ svg.addEventListener('dblclick', evt => {
   if (hit.type === 'arrow') { selection = new Set(['w' + hit.id]); render(); return; }
   if (hit.type === 'bracket') { selection = new Set(['k' + hit.id]); render(); return; }
   if (hit.type === 'shape') { selection = new Set(['e' + hit.id]); render(); return; }
+  if (hit.type === 'fill') { selection = new Set(['f' + hit.id]); render(); return; }
   if (hit.type === 'text') { startTextEdit(textById(hit.id), false); return; }
   const start = hit.type === 'atom' ? hit.id : bondById(hit.id).a;
   const seen = new Set([start]);
@@ -1314,7 +1466,7 @@ document.addEventListener('keydown', evt => {
   if (mod && evt.key.toLowerCase() === 'y') { evt.preventDefault(); redo(); return; }
   if (mod && evt.key.toLowerCase() === 'a') {
     evt.preventDefault();
-    selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id), ...mol.arrows.map(a => 'w' + a.id), ...mol.texts.map(t => 't' + t.id), ...mol.brackets.map(b => 'k' + b.id), ...mol.shapes.map(s => 'e' + s.id)]);
+    selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id), ...mol.arrows.map(a => 'w' + a.id), ...mol.texts.map(t => 't' + t.id), ...mol.brackets.map(b => 'k' + b.id), ...mol.shapes.map(s => 'e' + s.id), ...mol.fills.map(f => 'f' + f.id)]);
     setTool({ kind: 'select' });
     return;
   }
@@ -1330,6 +1482,7 @@ document.addEventListener('keydown', evt => {
         if (key[0] === 't') deleteText(+key.slice(1));
         if (key[0] === 'k') deleteBracket(+key.slice(1));
         if (key[0] === 'e') deleteShape(+key.slice(1));
+        if (key[0] === 'f') deleteFill(+key.slice(1));
       }
       for (const key of selection) {
         if (key[0] === 'a') deleteAtom(+key.slice(1));
@@ -1384,6 +1537,7 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
+  fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
   erase: '原子・結合・矢印・テキスト・括弧・丸をクリックで削除。',
   shape: '中心からドラッグして丸を描く（クリックで小さい丸）。色はツールバーの色で選択。選択して「前面へ」「背面へ」で構造式の前後を切り替え。',
@@ -1407,6 +1561,7 @@ function setTool(t) {
       (tt === 'text' && tool.kind === 'text') ||
       (tt === 'bracket' && tool.kind === 'bracket') ||
       (tt === 'shape' && tool.kind === 'shape') ||
+      (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
         (btn.dataset.stereo || null) === (tool.stereo || null)) ||
@@ -1435,7 +1590,7 @@ document.getElementById('redo').addEventListener('click', redo);
 document.getElementById('clear').addEventListener('click', () => {
   if (!mol.atoms.length) return;
   commit();
-  mol = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [] };
+  mol = { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [], fills: [] };
   selection.clear();
   changed();
 });
@@ -1617,19 +1772,25 @@ function applyColor(color) {
   document.getElementById('color-input').value = color;
   if (!selection.size) return;
   commit();
-  const getters = { a: atomById, b: bondById, w: arrowById, t: textById, k: bracketById, e: shapeById };
+  const getters = { a: atomById, b: bondById, w: arrowById, t: textById, k: bracketById, e: shapeById, f: fillById };
   for (const key of selection) {
     const obj = getters[key[0]] && getters[key[0]](+key.slice(1));
     if (!obj) continue;
-    if (color.toLowerCase() === '#000000' && key[0] !== 'e') delete obj.color; else obj.color = color;
+    if (color.toLowerCase() === '#000000' && key[0] !== 'e' && key[0] !== 'f') delete obj.color; else obj.color = color;
   }
   changed();
 }
 
 function setLayer(layer) {
   const shapes = [...selection].filter(k => k[0] === 'e').map(k => shapeById(+k.slice(1))).filter(Boolean);
-  if (!shapes.length) return;
+  const fills = [...selection].filter(k => k[0] === 'f').map(k => fillById(+k.slice(1))).filter(Boolean);
+  if (!shapes.length && !fills.length) return;
   commit();
+  for (const f of fills) {
+    f.layer = layer;
+    mol.fills = mol.fills.filter(x => x !== f);
+    if (layer === 'front') mol.fills.push(f); else mol.fills.unshift(f);
+  }
   for (const sh of shapes) {
     sh.layer = layer;
     // 同じレイヤーの中でも一番前（後ろ）に並べ替える
@@ -1646,6 +1807,24 @@ for (const sw of document.querySelectorAll('.swatch')) {
 document.getElementById('color-input').addEventListener('change', e => applyColor(e.target.value));
 document.getElementById('to-front').addEventListener('click', () => setLayer('front'));
 document.getElementById('to-back').addEventListener('click', () => setLayer('back'));
+
+// =========================================================
+// 装飾（なし・影・光彩・つや）: 選択中の塗りつぶしと丸、これから塗るものに使う
+// =========================================================
+function applyEffect(fx) {
+  tool.effect = fx;
+  for (const b of document.querySelectorAll('[data-effect]')) b.classList.toggle('active', b.dataset.effect === fx);
+  const targets = [...selection].filter(k => k[0] === 'f' || k[0] === 'e')
+    .map(k => (k[0] === 'f' ? fillById : shapeById)(+k.slice(1))).filter(Boolean);
+  if (!targets.length) return;
+  commit();
+  for (const o of targets) {
+    if (fx === 'shine' && !o.atoms) o.effect = 'glow'; // 丸には「つや」の代わりに光彩
+    else o.effect = fx;
+  }
+  changed();
+}
+for (const b of document.querySelectorAll('[data-effect]')) b.addEventListener('click', () => applyEffect(b.dataset.effect));
 
 // =========================================================
 // 文字の大きさ（pt）
