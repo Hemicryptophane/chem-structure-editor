@@ -199,3 +199,4 @@ main { position: relative; }
 .group.history button { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .group.history button svg { width: 18px; height: 18px; }
 .group.history button:disabled { opacity: .35; }
+#canvas .bond line.bond-halo { stroke: #fff; stroke-linecap: butt; }

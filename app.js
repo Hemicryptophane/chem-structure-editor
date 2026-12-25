@@ -422,8 +422,8 @@ function placeIcosahedron(c) {
   for (const [i, j] of ICOSA.E) {
     const b = addBond(ids[i], ids[j], 1);
     const d = (pts[i].depth + pts[j].depth) / 2;
-    if (d > 0.25) b.stereo = 'bold';          // 手前の辺
-    else if (d < -0.25) b.color = '#a0a0a0';   // 奥の辺
+    if (d > 0.25) { b.stereo = 'bold'; b.depth = 1; }            // 手前の辺
+    else if (d < -0.25) { b.color = '#a0a0a0'; b.depth = -1; }   // 奥の辺
   }
 }
 
@@ -701,6 +701,15 @@ function cycleDoubleBondPos(bond) {
 
 const validColor = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 const colorAttrs = obj => (obj && validColor(obj.color) ? { style: `color:${obj.color}` } : {});
+
+function drawBondHalo(g, bond) {
+  const A = atomById(bond.a), B = atomById(bond.b);
+  const len = dist(A, B) || 1;
+  const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
+  const cut = Math.max(labelGap(A), len * 0.18), cutB = Math.max(labelGap(B), len * 0.18);
+  const w = (bond.stereo === 'bold' ? style.boldWidth : style.lineWidth) + style.marginWidth * 1.5;
+  el('line', { class: 'bond-halo', x1: A.x + ux * cut, y1: A.y + uy * cut, x2: B.x - ux * cutB, y2: B.y - uy * cutB, stroke: '#fff', 'stroke-width': w, 'stroke-linecap': 'butt' }, g);
+}
 
 function drawBond(g, bond) {
   if (validColor(bond.color)) g = el('g', colorAttrs(bond), g);
@@ -1043,7 +1052,12 @@ function render() {
 
   // 結合
   const bondsG = el('g', { class: 'bond' }, root);
-  for (const b of mol.bonds) drawBond(bondsG, b);
+  // 奥の結合（depth<0）を先に、手前の結合（depth>0）を最後に描く。
+  // 手前の結合の下には白い縁を敷いて、交差する奥の線だけを途切れさせる
+  for (const b of mol.bonds) if (b.depth < 0) drawBond(bondsG, b);
+  for (const b of mol.bonds) if (b.depth > 0) drawBondHalo(bondsG, b);
+  for (const b of mol.bonds) if (!b.depth) drawBond(bondsG, b);
+  for (const b of mol.bonds) if (b.depth > 0) drawBond(bondsG, b);
 
   // 原子記号
   const atomsG = el('g', {}, root);
@@ -1928,8 +1942,11 @@ function applyColor(color) {
 function setLayer(layer) {
   const shapes = [...selection].filter(k => k[0] === 'e').map(k => shapeById(+k.slice(1))).filter(Boolean);
   const fills = [...selection].filter(k => k[0] === 'f').map(k => fillById(+k.slice(1))).filter(Boolean);
-  if (!shapes.length && !fills.length) return;
+  const bonds = [...selection].filter(k => k[0] === 'b').map(k => bondById(+k.slice(1))).filter(Boolean);
+  if (!shapes.length && !fills.length && !bonds.length) return;
   commit();
+  // 結合: 前面へ = 手前に描いて白い縁で後ろの線を切る、背面へ = 奥に描く
+  for (const b of bonds) b.depth = layer === 'front' ? 1 : -1;
   for (const f of fills) {
     f.layer = layer;
     mol.fills = mol.fills.filter(x => x !== f);
