@@ -1567,7 +1567,11 @@ svg.addEventListener('pointerup', evt => {
   if (tool.kind === 'shape') {
     commit();
     const r = d.moved ? Math.max(u(3), dist(d.start, p)) : style.bondLength * 0.35;
-    mol.shapes.push({ id: nextId++, c: { x: d.start.x, y: d.start.y }, r, color: tool.color, layer: 'back', effect: tool.effect });
+    if (tool.ball) {
+      // つやのある玉（黒を選んでいるときは淡い赤）
+      const col = tool.color.toLowerCase() === '#000000' ? '#ee8f8f' : tool.color;
+      mol.shapes.push({ id: nextId++, c: { x: d.start.x, y: d.start.y }, r, color: col, layer: 'front', ball: true });
+    } else mol.shapes.push({ id: nextId++, c: { x: d.start.x, y: d.start.y }, r, color: tool.color, layer: 'back', effect: tool.effect });
     changed();
     return;
   }
@@ -1890,7 +1894,7 @@ function setTool(t) {
       (tt === 'arrow' && tool.kind === 'arrow' && btn.dataset.arrow === tool.arrow) ||
       (tt === 'text' && tool.kind === 'text') ||
       (tt === 'bracket' && tool.kind === 'bracket') ||
-      (tt === 'shape' && tool.kind === 'shape') ||
+      (tt === 'shape' && tool.kind === 'shape' && !!tool.ball === (btn.dataset.ball === '1')) ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
       (tt === 'legend' && tool.kind === 'legend') ||
@@ -1914,6 +1918,7 @@ for (const btn of document.querySelectorAll('[data-tool]')) {
     else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
     else if (tt === 'arrow') setTool({ kind: 'arrow', arrow: btn.dataset.arrow });
     else if (tt === 'charge') setTool({ kind: 'charge', delta: +btn.dataset.delta });
+    else if (tt === 'shape') setTool({ kind: 'shape', ball: btn.dataset.ball === '1' });
     else if (tt === 'icosa') setTool({ kind: 'icosa', variant: btn.dataset.variant || 'plain' });
     else if (tt === 'ring') setTool({ kind: 'ring', size: +btn.dataset.size, aromatic: btn.dataset.aromatic === '1' });
     else setTool({ kind: tt });
