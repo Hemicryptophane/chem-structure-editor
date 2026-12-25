@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -39,6 +39,7 @@
     </div>
     <div class="group" aria-label="テキスト">
       <button data-tool="text" title="テキスト (T)"><b>T</b></button>
+      <label class="fs-main" title="文字の大きさ（pt）。選択中のテキストと、これから書くテキストに使われます">文字<input id="font-size-main" type="number" min="4" max="72" step="0.5" value="10">pt</label>
       <button data-tool="bracket" title="ポリマー括弧 [ ]n"><b>[ ]</b><sub style="font-size:10px">n</sub></button>
     </div>
     <div class="group" aria-label="丸と色">
@@ -71,6 +72,10 @@
       <button id="zoom-in" title="拡大表示">＋</button>
       <span class="style-badge" title="結合長 14.4 pt、線幅 0.6 pt、二重結合の間隔 18%、Arial 10 pt">ACS 1996</span>
     </div>
+    <div class="group" aria-label="ファイル">
+      <button id="open-file" title="ChemDraw ファイル（.cdx / .cdxml）を開く。描画エリアへのドラッグ＆ドロップでも開けます">開く</button>
+      <input type="file" id="file-input" accept=".cdx,.cdxml,.xml" hidden>
+    </div>
     <div class="group" aria-label="履歴">
       <button id="undo" title="元に戻す (⌘Z)">↶ 戻す</button>
       <button id="redo" title="やり直し (⇧⌘Z)">↷ やり直し</button>
@@ -84,7 +89,13 @@
       <button data-script="n" title="標準 (⌘0)">標準</button>
       <button data-script="sup" title="上付き (⌘⇧=)">x<sup>2</sup> 上付き</button>
       <button data-script="sub" title="下付き (⌘=)">x<sub>2</sub> 下付き</button>
+      <span class="fs-sep"></span>
+      <button data-fs-step="-1" title="文字を小さく">A−</button>
+      <input id="font-size" type="number" min="4" max="72" step="0.5" value="10" title="文字の大きさ（pt）">
+      <span class="fs-unit">pt</span>
+      <button data-fs-step="1" title="文字を大きく">A＋</button>
     </div>
+    <div id="toast" class="toast" hidden></div>
     <div id="text-editor" class="text-editor" contenteditable="true" spellcheck="false" hidden></div>
   </main>
 
@@ -93,6 +104,7 @@
     <span id="count"></span>
   </footer>
 
-  <script src="app.js?v=12"></script>
+  <script src="cdx-import.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

@@ -55,6 +55,8 @@ let rotateHandle = null;     // 回転ハンドルの位置
 let scaleHandle = null;      // 拡大縮小ハンドルの位置
 let textBoxes = new Map();   // テキストの表示範囲（当たり判定用）
 let editing = null;          // 入力中のテキスト { id, isNew }
+let editing_sizeChanged = false;
+let editing_pendingSize = null;
 
 const svg = document.getElementById('canvas');
 const NS = 'http://www.w3.org/2000/svg';
@@ -685,7 +687,7 @@ function drawArrow(g, ar, cls) {
 // テキストを描く。runs: [{ t: 文字列, v: 'n' | 'sup' | 'sub' }]、'\n' で改行
 const SCRIPT_OFFSET = { n: 0, sup: -0.38, sub: 0.25 };
 function drawText(g, t) {
-  const fs = style.fontSize;
+  const fs = t.size || style.fontSize;
   const grp = el('g', { class: 'text-obj', ...colorAttrs(t) }, g);
   const lines = [[]];
   for (const r of t.runs) {
@@ -758,10 +760,21 @@ function render() {
   // 選択範囲の枠と回転ハンドル
   rotateHandle = null;
   scaleHandle = null;
-  const pts = selectedPoints();
-  if (tool.kind === 'select' && pts.length >= 2 && (!drag || drag.mode === 'rotate' || drag.mode === 'scale')) {
-    const x0 = Math.min(...pts.map(a => a.x)) - u(14), x1 = Math.max(...pts.map(a => a.x)) + u(14);
-    const y0 = Math.min(...pts.map(a => a.y)) - u(14), y1 = Math.max(...pts.map(a => a.y)) + u(14);
+  // 選択範囲の外形（丸は半径、テキストは文字の範囲まで含める）
+  const ext = selectedPoints().map(q => ({ x: q.x, y: q.y }));
+  for (const key of selection) {
+    if (key[0] === 'e') {
+      const sh = shapeById(+key.slice(1));
+      if (sh) ext.push({ x: sh.c.x - sh.r, y: sh.c.y - sh.r }, { x: sh.c.x + sh.r, y: sh.c.y + sh.r });
+    } else if (key[0] === 't') {
+      const b = textBoxes.get(+key.slice(1));
+      if (b) ext.push({ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y + b.height });
+    }
+  }
+  if (tool.kind === 'select' && ext.length >= 2 && !editing && (!drag || drag.mode === 'rotate' || drag.mode === 'scale')) {
+    const pad = u(8);
+    const x0 = Math.min(...ext.map(a => a.x)) - pad, x1 = Math.max(...ext.map(a => a.x)) + pad;
+    const y0 = Math.min(...ext.map(a => a.y)) - pad, y1 = Math.max(...ext.map(a => a.y)) + pad;
     el('rect', { class: 'sel-box', x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, under);
     const hx = (x0 + x1) / 2, hy = y0 - u(26);
     el('line', { class: 'sel-box', x1: hx, y1: y0, x2: hx, y2: hy + u(8) }, root);
@@ -800,10 +813,12 @@ function render() {
   }
 
   // 丸（背面）
-  const drawShape = (g, sh) => el('circle', {
-    class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r,
-    fill: validColor(sh.color) ? sh.color : '#000',
-  }, g);
+  const drawShape = (g, sh) => {
+    const col = validColor(sh.color) ? sh.color : '#000';
+    return el('circle', sh.filled === false
+      ? { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: 'none', stroke: col, 'stroke-width': style.lineWidth, style: `stroke:${col}` }
+      : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col }, g);
+  };
   const backG = el('g', {}, root);
   for (const sh of mol.shapes) if (sh.layer !== 'front') drawShape(backG, sh);
 
@@ -913,6 +928,7 @@ svg.addEventListener('pointerdown', evt => {
     drag.startD = dist(drag.center, p) || 1;
     drag.orig = selectedPoints().map(q => ({ q, x: q.x, y: q.y }));
     drag.radii = [...selection].filter(k => k[0] === 'e').map(k => shapeById(+k.slice(1))).filter(Boolean).map(sh => ({ sh, r: sh.r }));
+    drag.textSizes = [...selection].filter(k => k[0] === 't').map(k => textById(+k.slice(1))).filter(Boolean).map(t => ({ t, s: t.size || style.fontSize }));
     drag.last = p;
     render();
     return;
@@ -979,6 +995,7 @@ svg.addEventListener('pointermove', evt => {
       o.q.y = drag.center.y + (o.y - drag.center.y) * f;
     }
     for (const o of drag.radii || []) o.sh.r = o.r * f;
+    for (const o of drag.textSizes || []) o.t.size = Math.round(o.s * f * 10) / 10;
     drag.factor = f;
     drag.last = p;
     drag.didMove = f !== 1;
@@ -1099,7 +1116,9 @@ svg.addEventListener('pointerup', evt => {
   if (tool.kind === 'text') {
     if (d.hit && d.hit.type === 'text') startTextEdit(textById(d.hit.id), false);
     else {
-      const t = { id: nextId++, x: p.x, y: p.y + style.fontSize * 0.35, runs: [] };
+      const sz = tool.fontSize || style.fontSize;
+      const t = { id: nextId++, x: p.x, y: p.y + sz * 0.35, runs: [] };
+      if (sz !== style.fontSize) t.size = sz;
       startTextEdit(t, true);
     }
     return;
@@ -1473,13 +1492,18 @@ function htmlToRuns(root) {
 
 function startTextEdit(t, isNew) {
   if (!t) return;
+  editing_pendingSize = null;
+  editing_sizeChanged = false;
+  document.getElementById('font-size').value = t.size || style.fontSize;
+  document.getElementById('font-size-main').value = t.size || style.fontSize;
   editing = { id: t.id, isNew, obj: t };
+  savedRange = null;
   selection.clear();
   render();
   const r = svg.getBoundingClientRect();
   const mr = svg.parentElement.getBoundingClientRect();
   const k = scale();
-  const fsPx = style.fontSize * k;
+  const fsPx = (t.size || style.fontSize) * k;
   textEditor.style.fontSize = fsPx + 'px';
   textEditor.style.fontFamily = style.fontFamily;
   textEditor.style.left = (r.left - mr.left + view.ox + t.x * k - 3) + 'px';
@@ -1496,6 +1520,21 @@ function startTextEdit(t, isNew) {
   updateScriptButtons();
 }
 
+// 文字サイズ欄などを操作した後、入力欄のカーソル位置を元に戻すため記録しておく
+let savedRange = null;
+document.addEventListener('selectionchange', () => {
+  const sel = window.getSelection();
+  if (editing && sel.rangeCount && textEditor.contains(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange();
+});
+function refocusEditor() {
+  textEditor.focus();
+  if (savedRange) {
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+  }
+}
+
 function positionTextBar() {
   textBar.style.left = textEditor.style.left;
   textBar.style.top = (parseFloat(textEditor.style.top) - 40) + 'px';
@@ -1510,12 +1549,13 @@ function finishTextEdit(cancel = false) {
   textBar.hidden = true;
   textEditor.innerHTML = '';
   const empty = !runs.some(r => r.t.trim());
-  const changedText = JSON.stringify(runs) !== JSON.stringify(obj.runs);
+  const changedText = JSON.stringify(runs) !== JSON.stringify(obj.runs) || editing_sizeChanged;
+  editing_sizeChanged = false;
   if (isNew) {
-    if (!empty && !cancel) { commit(); obj.runs = runs; mol.texts.push(obj); changed(); return; }
+    if (!empty && !cancel) { commit(); obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; mol.texts.push(obj); changed(); return; }
   } else if (changedText) {
     commit();
-    if (empty) deleteText(obj.id); else obj.runs = runs;
+    if (empty) deleteText(obj.id); else { obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; }
     changed();
     return;
   }
@@ -1524,7 +1564,7 @@ function finishTextEdit(cancel = false) {
 
 // 選択中の文字（またはこれから打つ文字）を 標準 / 上付き / 下付き にする
 function setScript(v) {
-  textEditor.focus();
+  refocusEditor();
   const isSup = document.queryCommandState('superscript');
   const isSub = document.queryCommandState('subscript');
   if (isSup) document.execCommand('superscript');
@@ -1561,7 +1601,9 @@ textEditor.addEventListener('keyup', updateScriptButtons);
 textEditor.addEventListener('mouseup', updateScriptButtons);
 textEditor.addEventListener('blur', () => {
   // ツールバーのボタンを押したときはフォーカスが戻るので、少し待ってから確定
-  setTimeout(() => { if (editing && document.activeElement !== textEditor) finishTextEdit(); }, 150);
+  setTimeout(() => {
+    if (editing && document.activeElement !== textEditor && !textBar.contains(document.activeElement)) finishTextEdit();
+  }, 150);
 });
 
 // =========================================================
@@ -1604,6 +1646,106 @@ for (const sw of document.querySelectorAll('.swatch')) {
 document.getElementById('color-input').addEventListener('change', e => applyColor(e.target.value));
 document.getElementById('to-front').addEventListener('click', () => setLayer('front'));
 document.getElementById('to-back').addEventListener('click', () => setLayer('back'));
+
+// =========================================================
+// 文字の大きさ（pt）
+// =========================================================
+const fontSizeInput = document.getElementById('font-size');
+const fontSizeMain = document.getElementById('font-size-main');
+function applyFontSize(v) {
+  v = Math.round(Math.max(4, Math.min(72, +v || style.fontSize)) * 10) / 10;
+  fontSizeInput.value = v;
+  fontSizeMain.value = v;
+  tool.fontSize = v;
+  if (editing) {
+    // 入力中のテキスト: 入力欄の大きさをすぐ変え、確定時に反映
+    editing_pendingSize = v;
+    editing_sizeChanged = true;
+    const fsPx = v * scale();
+    const oldTop = parseFloat(textEditor.style.top);
+    const oldPx = parseFloat(textEditor.style.fontSize);
+    textEditor.style.fontSize = fsPx + 'px';
+    textEditor.style.top = (oldTop + oldPx * 1.02 - fsPx * 1.02) + 'px';
+    positionTextBar();
+    refocusEditor();
+    return;
+  }
+  const texts = [...selection].filter(k => k[0] === 't').map(k => textById(+k.slice(1))).filter(Boolean);
+  if (!texts.length) return;
+  commit();
+  for (const t of texts) { if (v === style.fontSize) delete t.size; else t.size = v; }
+  changed();
+}
+for (const inp of [fontSizeInput, fontSizeMain]) {
+  inp.addEventListener('change', () => applyFontSize(inp.value));
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyFontSize(inp.value); } e.stopPropagation(); });
+}
+for (const b of document.querySelectorAll('[data-fs-step]')) {
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', () => applyFontSize((+fontSizeInput.value || style.fontSize) + +b.dataset.fsStep));
+}
+
+// =========================================================
+// ファイルを開く（ChemDraw の .cdx / .cdxml）
+// =========================================================
+function fitView() {
+  const pts = [
+    ...mol.atoms, ...mol.texts,
+    ...mol.arrows.flatMap(a => [a.p1, a.p2]), ...mol.brackets.flatMap(b => [b.p1, b.p2]),
+    ...mol.shapes.map(s => s.c),
+  ];
+  if (!pts.length) return;
+  const r = svg.getBoundingClientRect();
+  const x0 = Math.min(...pts.map(q => q.x)) - 20, x1 = Math.max(...pts.map(q => q.x)) + 20;
+  const y0 = Math.min(...pts.map(q => q.y)) - 20, y1 = Math.max(...pts.map(q => q.y)) + 20;
+  // 全体が入る倍率（最大 200%）
+  const z = Math.min(2, (r.width / (x1 - x0)) / PX_PER_PT, (r.height / (y1 - y0)) / PX_PER_PT);
+  view.zoom = Math.max(0.25, z);
+  view.ox = r.width / 2 - ((x0 + x1) / 2) * scale();
+  view.oy = r.height / 2 - ((y0 + y1) / 2) * scale();
+  document.getElementById('zoom-label').textContent = `${Math.round(view.zoom * 100)}%`;
+}
+
+async function openFile(file) {
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const { mol: loaded, nextId: n } = CDX.load(buf, file.name);
+    const total = loaded.atoms.length + loaded.arrows.length + loaded.texts.length + loaded.shapes.length;
+    if (!total) { showToast('このファイルには読み込める図がありませんでした'); return; }
+    commit();
+    mol = loaded;
+    nextId = n;
+    selection.clear();
+    hover = null;
+    fitView();
+    changed();
+    showToast(`「${file.name}」を開きました（元に戻すで前の図に戻せます）`);
+  } catch (e) {
+    showToast('読み込めませんでした: ' + e.message);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+const fileInput = document.getElementById('file-input');
+document.getElementById('open-file').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => { openFile(fileInput.files[0]); fileInput.value = ''; });
+// 描画エリアにファイルをドラッグ＆ドロップしても開ける
+svg.addEventListener('dragover', e => { e.preventDefault(); svg.classList.add('drop-target'); });
+svg.addEventListener('dragleave', () => svg.classList.remove('drop-target'));
+svg.addEventListener('drop', e => {
+  e.preventDefault();
+  svg.classList.remove('drop-target');
+  openFile(e.dataTransfer.files[0]);
+});
 
 // =========================================================
 // 表示の拡大縮小とスクロール
