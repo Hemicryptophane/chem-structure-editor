@@ -190,3 +190,12 @@ main { position: relative; }
 .formula-box .fb-row span { color: #5b6475; }
 .formula-box b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .formula-box .fb-warn { color: #b45309; font-size: 11px; margin-top: 2px; }
+.dl-wrap { position: relative; display: inline-flex; }
+.dl-menu { position: absolute; top: 100%; left: 0; z-index: 50; margin-top: 4px; background: #fff; border: 1px solid #d6dae2; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 4px; min-width: 250px; display: flex; flex-direction: column; }
+.dl-menu[hidden] { display: none; }
+.dl-menu button { display: flex !important; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; height: 32px; padding: 0 10px !important; }
+.dl-menu button small { color: #7a8394; font-size: 11px; }
+.dl-dpi { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #5b6475; padding: 6px 10px 4px; border-top: 1px solid #eef0f4; margin-top: 4px; }
+.group.history button { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.group.history button svg { width: 18px; height: 18px; }
+.group.history button:disabled { opacity: .35; }

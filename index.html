@@ -5,10 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
+    <div class="group history" aria-label="履歴">
+      <button id="undo" title="元に戻す (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>元に戻す</button>
+      <button id="redo" title="進む・やり直し (⇧⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>進む</button>
+      <button id="clear" title="すべて消去">全消去</button>
+    </div>
     <div class="group" aria-label="編集">
       <button data-tool="select" title="選択・移動 (V)">選択</button>
       <button data-tool="erase" title="消しゴム (E)">消去</button>
@@ -88,14 +93,22 @@
       <span class="style-badge" title="結合長 14.4 pt、線幅 0.6 pt、二重結合の間隔 18%、Arial 10 pt">ACS 1996</span>
     </div>
     <div class="group" aria-label="ファイル">
-      <button id="save-cdx" title="ChemDraw 形式（.cdx）で保存（⌘S）">CDXで保存</button>
+      <div class="dl-wrap">
+        <button id="download-btn" title="画像や ChemDraw ファイルとしてダウンロード">ダウンロード ▾</button>
+        <div id="download-menu" class="dl-menu" hidden>
+          <button data-format="png">PNG<small>背景透明</small></button>
+          <button data-format="jpeg">JPEG<small>背景白</small></button>
+          <button data-format="tiff">TIFF<small>背景白・論文投稿向け</small></button>
+          <button data-format="pdf">PDF<small>Illustrator で編集できるベクター</small></button>
+          <button data-format="svg">SVG<small>Illustrator で編集できるベクター</small></button>
+          <button data-format="cdx">ChemDraw (.cdx)<small>⌘S</small></button>
+          <label class="dl-dpi">画像の解像度
+            <select id="dl-dpi"><option value="300">300 dpi</option><option value="600" selected>600 dpi</option><option value="1200">1200 dpi</option></select>
+          </label>
+        </div>
+      </div>
       <button id="open-file" title="ChemDraw ファイル（.cdx / .cdxml）を開く。描画エリアへのドラッグ＆ドロップでも開けます">開く</button>
       <input type="file" id="file-input" accept=".cdx,.cdxml,.xml" hidden>
-    </div>
-    <div class="group" aria-label="履歴">
-      <button id="undo" title="元に戻す (⌘Z)">↶ 戻す</button>
-      <button id="redo" title="やり直し (⇧⌘Z)">↷ やり直し</button>
-      <button id="clear" title="すべて消去">全消去</button>
     </div>
   </header>
 
@@ -121,9 +134,10 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=20"></script>
-  <script src="cdx-export.js?v=20"></script>
-  <script src="formula.js?v=20"></script>
-  <script src="app.js?v=20"></script>
+  <script src="cdx-import.js?v=22"></script>
+  <script src="cdx-export.js?v=22"></script>
+  <script src="formula.js?v=22"></script>
+  <script src="export.js?v=22"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>

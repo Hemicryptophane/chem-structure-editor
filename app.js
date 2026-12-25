@@ -1946,7 +1946,64 @@ function saveCdx() {
     showToast('保存できませんでした: ' + e.message);
   }
 }
-document.getElementById('save-cdx').addEventListener('click', saveCdx);
+// ---------------------------------------------------------
+// 画像の書き出し用に、選択枠などを除いたきれいな SVG を作る（単位は pt）
+// ---------------------------------------------------------
+const STYLE_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin',
+  'stroke-dasharray', 'stroke-miterlimit', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor'];
+function getCleanSvg() {
+  if (editing) finishTextEdit();
+  if (!mol.atoms.length && !mol.texts.length && !mol.arrows.length && !mol.shapes.length && !mol.brackets.length) return null;
+  const saved = { selection, hover, pointer, drag };
+  selection = new Set(); hover = null; pointer = null; drag = null;
+  render();
+  try {
+    const root = svg.querySelector(':scope > g');
+    const bb = root.getBBox();
+    const hasFx = [...mol.fills, ...mol.shapes].some(o => o.effect && o.effect !== 'none');
+    const m = 4 + (hasFx ? style.bondLength * 0.6 : 0);
+    const x = bb.x - m, y = bb.y - m, w = bb.width + 2 * m, h = bb.height + 2 * m;
+    const clone = svg.cloneNode(true);
+    // 計算済みのスタイルを属性として書き込む（CSS がなくても同じ見た目になるように）
+    const orig = svg.querySelectorAll('*'), copy = clone.querySelectorAll('*');
+    for (let i = 0; i < orig.length; i++) {
+      const o = orig[i], c = copy[i];
+      if (o.closest('defs')) continue;
+      const cs = getComputedStyle(o);
+      for (const prop of STYLE_PROPS) {
+        const v = cs.getPropertyValue(prop);
+        if (v && !(prop === 'font-family' && !['text', 'tspan'].includes(o.tagName))) c.setAttribute(prop, v);
+      }
+      c.removeAttribute('class');
+      c.removeAttribute('style');
+    }
+    const croot = clone.querySelector(':scope > g');
+    croot.removeAttribute('transform');
+    for (const a of ['class', 'style', 'id', 'aria-label', 'role', 'tabindex']) clone.removeAttribute(a);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+    clone.setAttribute('width', w + 'pt');
+    clone.setAttribute('height', h + 'pt');
+    return { svgEl: clone, wPt: w, hPt: h };
+  } finally {
+    ({ selection, hover, pointer, drag } = saved);
+    render();
+  }
+}
+ExportImg.init({ getCleanSvg, showToast, baseName: () => lastFileName });
+
+// ダウンロードのメニュー
+const dlBtn = document.getElementById('download-btn'), dlMenu = document.getElementById('download-menu');
+dlBtn.addEventListener('click', e => { e.stopPropagation(); dlMenu.hidden = !dlMenu.hidden; });
+document.addEventListener('pointerdown', e => { if (!dlMenu.hidden && !dlMenu.contains(e.target) && e.target !== dlBtn) dlMenu.hidden = true; });
+for (const b of dlMenu.querySelectorAll('[data-format]')) {
+  b.addEventListener('click', () => {
+    dlMenu.hidden = true;
+    const f = b.dataset.format;
+    if (f === 'cdx') saveCdx();
+    else ExportImg.run(f, +document.getElementById('dl-dpi').value);
+  });
+}
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveCdx(); }
 });
