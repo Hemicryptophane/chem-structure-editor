@@ -498,6 +498,7 @@ function placeB12Br12(c) {
     if (kind === 'b') { b.stereo = 'bold'; b.depth = 1; }
   }
 }
+const BALL_BLUE = '#4a7fe0';
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f', 'cute-blue': '#2f6fd6' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
@@ -505,7 +506,8 @@ function placeIcosahedron(c, variant) {
   const pts = icosaPoints(c, variant);
   const ids = pts.map(q => {
     const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
-    if (variant === 'dot') { a.dot = true; a.depth = q.depth; }
+    if (variant === 'dot') { a.dot = true; a.depth = q.depth; a.color = BALL_BLUE; }
+    if (variant === 'dot-solid') { a.dot = 'solid'; a.depth = q.depth; a.color = BALL_BLUE; }
     if (variant.startsWith('cute')) { a.dot = 'flat'; a.depth = q.depth; a.color = CUTE_COLORS[variant]; }
     return a.id;
   });
@@ -517,7 +519,7 @@ function placeIcosahedron(c, variant) {
     const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
     mol.texts.push({ id: nextId++, x: Math.max(...xs) + style.bondLength * 0.35, y: Math.min(...ys) + style.fontSize * 0.1, size: style.fontSize, runs: [{ t: '2\u2212', v: 'n' }] });
   }
-  if (variant === 'dot') {
+  if (variant === 'dot' || variant === 'dot-solid') {
     // 右上に電荷（2−）。テキストツールでクリックすると書き換えられる
     const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
     const r = style.bondLength * 0.2;
@@ -817,6 +819,11 @@ function drawBall(g, a) {
   }
   const col = validColor(a.color) ? a.color : '#ee8f8f';
   const r = style.bondLength * 0.2;
+  if (a.dot === 'solid') {
+    // 普通の塗りつぶしの玉（つやなし）
+    el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r, fill: col, stroke: 'none' }, g);
+    return;
+  }
   el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r, fill: ballFill(col), stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
 }
 // 玉の立体的な塗り（放射グラデーション）を用意して、その参照を返す
