@@ -418,15 +418,24 @@ function icosaPoints(c, variant) {
   const k = style.bondLength * (variant === 'B' ? 2.4 : 1);
   return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
+const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
   const pts = icosaPoints(c, variant);
   const ids = pts.map(q => {
     const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
     if (variant === 'dot') { a.dot = true; a.depth = q.depth; }
+    if (variant.startsWith('cute')) { a.dot = 'flat'; a.depth = q.depth; a.color = CUTE_COLORS[variant]; }
     return a.id;
   });
-  for (const [i, j] of ICOSA.E) addBond(ids[i], ids[j], 1);
+  for (const [i, j] of ICOSA.E) {
+    const b = addBond(ids[i], ids[j], 1);
+    if (variant.startsWith('cute')) b.color = '#5a5a5a';
+  }
+  if (variant.startsWith('cute')) {
+    const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
+    mol.texts.push({ id: nextId++, x: Math.max(...xs) + style.bondLength * 0.35, y: Math.min(...ys) + style.fontSize * 0.1, size: style.fontSize * 1.4, runs: [{ t: '2\u2212', v: 'n' }] });
+  }
   if (variant === 'dot') {
     // 右上に電荷（2−）。テキストツールでクリックすると書き換えられる
     const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
@@ -711,7 +720,20 @@ const validColor = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 const colorAttrs = obj => (obj && validColor(obj.color) ? { style: `color:${obj.color}` } : {});
 
 // 頂点の玉（光が左上から当たったような立体的な丸）。色は原子の色、なければ淡い赤
+// 色を白と混ぜて淡くする（t=0 そのまま、t=1 白）
+function tint(hex, t) {
+  const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return '#' + v.map(c => Math.round(c + (255 - c) * t).toString(16).padStart(2, '0')).join('');
+}
 function drawBall(g, a) {
+  if (a.dot === 'flat') {
+    // かわいい版: 平らな丸。手前ほど濃く、奥ほど淡く
+    const base = validColor(a.color) ? a.color : '#2a9d3c';
+    const d = a.depth || 0;
+    const t = d > 0.3 ? 0 : d < -0.3 ? 0.72 : 0.38;
+    el('circle', { class: 'atom-ball', cx: a.x, cy: a.y, r: style.bondLength * 0.17, fill: tint(base, t), stroke: 'none' }, g);
+    return;
+  }
   const col = validColor(a.color) ? a.color : '#ee8f8f';
   const id = 'ball-' + col.slice(1).toLowerCase();
   const defs = svg.querySelector('defs');
