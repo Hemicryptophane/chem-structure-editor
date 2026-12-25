@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>化学構造エディタ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="toolbar" role="toolbar" aria-label="ツール">
+    <div class="group" aria-label="編集">
+      <button data-tool="select" title="選択・移動 (V)">選択</button>
+      <button data-tool="erase" title="消しゴム (E)">消去</button>
+    </div>
+    <div class="group" aria-label="結合">
+      <button data-tool="bond1" title="単結合 (1)"><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/></svg></button>
+      <button data-tool="bond2" title="二重結合 (2)"><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/><line x1="8" y1="21" x2="21" y2="8"/></svg></button>
+      <button data-tool="bond3" title="三重結合 (3)"><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/><line x1="7.5" y1="22" x2="22" y2="7.5"/><line x1="2" y1="16.5" x2="16.5" y2="2"/></svg></button>
+    </div>
+    <div class="group" aria-label="原子">
+      <button data-tool="atom" data-el="C">C</button>
+      <button data-tool="atom" data-el="H">H</button>
+      <button data-tool="atom" data-el="N">N</button>
+      <button data-tool="atom" data-el="O">O</button>
+      <button data-tool="atom" data-el="S">S</button>
+      <button data-tool="atom" data-el="P">P</button>
+      <button data-tool="atom" data-el="F">F</button>
+      <button data-tool="atom" data-el="Cl">Cl</button>
+      <button data-tool="atom" data-el="Br">Br</button>
+      <button data-tool="atom" data-el="I">I</button>
+    </div>
+    <div class="group" aria-label="履歴">
+      <button id="undo" title="元に戻す (⌘Z)">↶ 戻す</button>
+      <button id="redo" title="やり直し (⇧⌘Z)">↷ やり直し</button>
+      <button id="clear" title="すべて消去">全消去</button>
+    </div>
+  </header>
+
+  <main>
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="描画エリア"></svg>
+  </main>
+
+  <footer class="status">
+    <span id="hint"></span>
+    <span id="count"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

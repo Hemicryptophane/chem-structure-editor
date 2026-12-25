@@ -1,0 +1,682 @@
+'use strict';
+
+/* =========================================================
+ * 化学構造エディタ  ステップ1: 描画の土台
+ *  - 原子と結合（単・二重・三重）を描く
+ *  - 選択・移動・削除
+ *  - 元に戻す / やり直し
+ * ========================================================= */
+
+// ---------- 見た目の設定（ステップ3で設定画面から変更できるようにする） ----------
+const style = {
+  bondLength: 40,      // 結合の長さ (px)
+  lineWidth: 1.6,      // 線の太さ (px)
+  bondSpacing: 0.18,   // 二重結合の間隔（結合長に対する割合）
+  fontSize: 15,        // 原子記号の大きさ (px)
+};
+
+// ---------- 原子価（暗黙の水素の数を求めるため） ----------
+const VALENCE = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1, B: 3 };
+
+// ---------- データ ----------
+let mol = { atoms: [], bonds: [] };
+let nextId = 1;
+const undoStack = [];
+const redoStack = [];
+
+// ---------- 操作の状態 ----------
+let tool = { kind: 'bond', order: 1, el: 'C' };
+let hover = null;            // { type: 'atom'|'bond', id }
+let drag = null;             // ドラッグ中の情報
+let selection = new Set();   // 'a12' / 'b5' のような文字列
+
+const svg = document.getElementById('canvas');
+const NS = 'http://www.w3.org/2000/svg';
+
+// =========================================================
+// データ操作
+// =========================================================
+const atomById = id => mol.atoms.find(a => a.id === id);
+const bondById = id => mol.bonds.find(b => b.id === id);
+const bondsOf = id => mol.bonds.filter(b => b.a === id || b.b === id);
+const otherEnd = (bond, id) => (bond.a === id ? bond.b : bond.a);
+const findBond = (a, b) => mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+
+function addAtom(x, y, el = 'C') {
+  const atom = { id: nextId++, x, y, el };
+  mol.atoms.push(atom);
+  return atom;
+}
+
+function addBond(a, b, order = 1) {
+  if (a === b) return null;
+  const existing = findBond(a, b);
+  if (existing) { existing.order = order; return existing; }
+  const bond = { id: nextId++, a, b, order };
+  mol.bonds.push(bond);
+  return bond;
+}
+
+function deleteAtom(id) {
+  mol.bonds = mol.bonds.filter(b => b.a !== id && b.b !== id);
+  mol.atoms = mol.atoms.filter(a => a.id !== id);
+}
+
+function deleteBond(id) {
+  const bond = bondById(id);
+  if (!bond) return;
+  mol.bonds = mol.bonds.filter(b => b.id !== id);
+  // 結合を消して孤立した炭素は一緒に消す（ChemDrawと同じ挙動）
+  for (const aid of [bond.a, bond.b]) {
+    const atom = atomById(aid);
+    if (atom && atom.el === 'C' && bondsOf(aid).length === 0) deleteAtom(aid);
+  }
+}
+
+function implicitH(atom) {
+  const v = VALENCE[atom.el];
+  if (v === undefined) return 0;
+  const used = bondsOf(atom.id).reduce((s, b) => s + b.order, 0);
+  return Math.max(0, v - used);
+}
+
+// =========================================================
+// 履歴（元に戻す / やり直し）
+// =========================================================
+function snapshot() {
+  return JSON.stringify({ mol, nextId });
+}
+
+function restore(snap) {
+  const data = JSON.parse(snap);
+  mol = data.mol;
+  nextId = data.nextId;
+  selection.clear();
+  hover = null;
+}
+
+// 変更の直前に呼ぶ
+function commit() {
+  undoStack.push(snapshot());
+  if (undoStack.length > 200) undoStack.shift();
+  redoStack.length = 0;
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
+  changed();
+}
+
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
+  changed();
+}
+
+function changed() {
+  localStorage.setItem('chem-editor-autosave', snapshot());
+  render();
+}
+
+// =========================================================
+// 幾何計算
+// =========================================================
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const angleOf = (from, to) => Math.atan2(to.y - from.y, to.x - from.x);
+const deg = d => (d * Math.PI) / 180;
+
+function distToSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy || 1;
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// 原子から新しい結合を伸ばすときの自動の向き
+function autoDirection(atom, order) {
+  const nbrs = bondsOf(atom.id).map(b => atomById(otherEnd(b, atom.id)));
+  if (nbrs.length === 0) return deg(-30);
+
+  const angles = nbrs.map(n => angleOf(atom, n));
+
+  if (nbrs.length === 1) {
+    const base = angles[0];
+    const existing = bondsOf(atom.id)[0];
+    // 三重結合（またはアレン的な二重結合2本）は直線にする
+    if (order === 3 || existing.order === 3 || (order === 2 && existing.order === 2)) {
+      return base + Math.PI;
+    }
+    // ジグザグになるように、周囲の原子から遠い方を選ぶ
+    const candidates = [base + deg(120), base - deg(120)];
+    const nbr = nbrs[0];
+    const nbrOthers = bondsOf(nbr.id)
+      .map(b => atomById(otherEnd(b, nbr.id)))
+      .filter(a => a.id !== atom.id);
+    let best = candidates[0], bestScore = -Infinity;
+    for (const c of candidates) {
+      const p = { x: atom.x + Math.cos(c) * style.bondLength, y: atom.y + Math.sin(c) * style.bondLength };
+      const others = mol.atoms.filter(a => a.id !== atom.id);
+      const nearest = others.length ? Math.min(...others.map(a => dist(a, p))) : Infinity;
+      let score = 0;
+      // 他の原子とぶつかる向きは避ける
+      if (nearest < style.bondLength * 0.6) score -= 1000;
+      // 隣の原子の先の原子と反対側（トランス＝ジグザグ）を優先
+      for (const o of nbrOthers) score += dist(o, p);
+      // それ以外は横向きのジグザグになる方を優先
+      score -= Math.abs(Math.sin(c)) * 0.1;
+      if (score > bestScore + 1e-6) { bestScore = score; best = c; }
+    }
+    return best;
+  }
+
+  // 2本以上: いちばん広い隙間の真ん中
+  const sorted = angles.map(a => (a + 2 * Math.PI) % (2 * Math.PI)).sort((a, b) => a - b);
+  let bestGap = -1, bestMid = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const a1 = sorted[i];
+    const a2 = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 2 * Math.PI;
+    if (a2 - a1 > bestGap) { bestGap = a2 - a1; bestMid = (a1 + a2) / 2; }
+  }
+  return bestMid;
+}
+
+// ドラッグ方向を15°刻みにそろえる
+function snapAngle(a) {
+  const step = deg(15);
+  return Math.round(a / step) * step;
+}
+
+// =========================================================
+// 当たり判定
+// =========================================================
+function hitTest(p) {
+  let best = null, bestD = 10;
+  for (const a of mol.atoms) {
+    const d = dist(a, p);
+    if (d < bestD) { bestD = d; best = { type: 'atom', id: a.id }; }
+  }
+  if (best) return best;
+  bestD = 6;
+  for (const b of mol.bonds) {
+    const d = distToSegment(p, atomById(b.a), atomById(b.b));
+    if (d < bestD) { bestD = d; best = { type: 'bond', id: b.id }; }
+  }
+  return best;
+}
+
+function atomNear(p, excludeId) {
+  let best = null, bestD = 10;
+  for (const a of mol.atoms) {
+    if (a.id === excludeId) continue;
+    const d = dist(a, p);
+    if (d < bestD) { bestD = d; best = a; }
+  }
+  return best;
+}
+
+function svgPoint(evt) {
+  const r = svg.getBoundingClientRect();
+  return { x: evt.clientX - r.left, y: evt.clientY - r.top };
+}
+
+// =========================================================
+// 描画
+// =========================================================
+function el(name, attrs = {}, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// 原子記号を表示するか（炭素は基本的に省略）
+function isLabeled(atom) {
+  return atom.el !== 'C' || bondsOf(atom.id).length === 0;
+}
+
+// 結合の端を、原子記号にかぶらないように縮める量
+function labelGap(atom) {
+  return isLabeled(atom) ? style.fontSize * 0.62 : 0;
+}
+
+function line(g, p, q, width) {
+  el('line', { x1: p.x, y1: p.y, x2: q.x, y2: q.y, 'stroke-width': width }, g);
+}
+
+// 二重結合の内側の線をどちら側に置くか: +1 / -1 / 0(中央)
+function doubleBondSide(bond) {
+  const A = atomById(bond.a), B = atomById(bond.b);
+  const dx = B.x - A.x, dy = B.y - A.y;
+  let left = 0, right = 0;
+  for (const [end, other] of [[A, B], [B, A]]) {
+    for (const nb of bondsOf(end.id)) {
+      if (nb.id === bond.id) continue;
+      const n = atomById(otherEnd(nb, end.id));
+      if (n.id === other.id) continue;
+      const cross = dx * (n.y - A.y) - dy * (n.x - A.x);
+      if (cross > 1e-6) left++; else if (cross < -1e-6) right++;
+    }
+  }
+  if (left === right) return 0;
+  return left > right ? 1 : -1;
+}
+
+function drawBond(g, bond) {
+  const A = atomById(bond.a), B = atomById(bond.b);
+  const len = dist(A, B) || 1;
+  const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;   // 結合方向
+  const nx = -uy, ny = ux;                                 // 法線方向
+  const gA = labelGap(A), gB = labelGap(B);
+  const p = { x: A.x + ux * gA, y: A.y + uy * gA };
+  const q = { x: B.x - ux * gB, y: B.y - uy * gB };
+  const w = style.lineWidth;
+  const sp = style.bondLength * style.bondSpacing;
+  const off = (pt, k) => ({ x: pt.x + nx * k, y: pt.y + ny * k });
+
+  if (bond.order === 1) {
+    line(g, p, q, w);
+  } else if (bond.order === 2) {
+    const side = doubleBondSide(bond);
+    if (side === 0) {
+      line(g, off(p, sp / 2), off(q, sp / 2), w);
+      line(g, off(p, -sp / 2), off(q, -sp / 2), w);
+    } else {
+      line(g, p, q, w);
+      // 内側の線は少し短くする（環の中の二重結合の描き方）
+      const shrink = len * 0.12;
+      const p2 = isLabeled(A) ? p : { x: p.x + ux * shrink, y: p.y + uy * shrink };
+      const q2 = isLabeled(B) ? q : { x: q.x - ux * shrink, y: q.y - uy * shrink };
+      line(g, off(p2, sp * side), off(q2, sp * side), w);
+    }
+  } else if (bond.order === 3) {
+    line(g, p, q, w);
+    line(g, off(p, sp), off(q, sp), w);
+    line(g, off(p, -sp), off(q, -sp), w);
+  }
+}
+
+function drawAtomLabel(g, atom) {
+  const h = implicitH(atom);
+  const fs = style.fontSize;
+  // 結合が主に右へ出ているなら H を左に書く（例: HO–）
+  const nbrs = bondsOf(atom.id).map(b => atomById(otherEnd(b, atom.id)));
+  const meanDx = nbrs.reduce((s, n) => s + (n.x - atom.x), 0);
+  const hLeft = h > 0 && nbrs.length > 0 && meanDx > 1;
+
+  const text = el('text', {
+    class: 'atom-label',
+    'font-size': fs,
+    y: atom.y + fs * 0.35,
+  }, g);
+
+  const addSpan = (str, sub) => {
+    const s = el('tspan', sub ? { 'font-size': fs * 0.7, dy: fs * 0.25 } : {}, text);
+    s.textContent = str;
+    return s;
+  };
+
+  // 元素記号の中心が原子の位置に来るように並べる
+  if (hLeft) {
+    addSpan('H');
+    if (h > 1) addSpan(String(h), true);
+    const elSpan = addSpan(atom.el);
+    if (h > 1) elSpan.setAttribute('dy', -fs * 0.25);
+    text.setAttribute('text-anchor', 'end');
+    // 元素記号の幅の半分だけ右にずらす
+    text.setAttribute('x', atom.x + fs * (atom.el.length * 0.33));
+  } else {
+    addSpan(atom.el);
+    if (h > 0) {
+      addSpan('H');
+      if (h > 1) addSpan(String(h), true);
+    }
+    text.setAttribute('text-anchor', 'start');
+    text.setAttribute('x', atom.x - fs * (atom.el.length * 0.33));
+  }
+}
+
+function render() {
+  svg.replaceChildren();
+
+  // 選択とホバーの強調（下に敷く）
+  const under = el('g', {}, svg);
+  for (const key of selection) {
+    if (key[0] === 'a') {
+      const a = atomById(+key.slice(1));
+      if (a) el('circle', { class: 'selected-atom', cx: a.x, cy: a.y, r: 9 }, under);
+    } else {
+      const b = bondById(+key.slice(1));
+      if (b) {
+        const A = atomById(b.a), B = atomById(b.b);
+        el('line', { class: 'selected-bond', x1: A.x, y1: A.y, x2: B.x, y2: B.y, 'stroke-width': 10 }, under);
+      }
+    }
+  }
+  if (hover && !drag) {
+    if (hover.type === 'atom') {
+      const a = atomById(hover.id);
+      if (a) el('circle', { class: 'hover-atom', cx: a.x, cy: a.y, r: 8 }, under);
+    } else {
+      const b = bondById(hover.id);
+      if (b) {
+        const A = atomById(b.a), B = atomById(b.b);
+        el('line', { class: 'hover-bond', x1: A.x, y1: A.y, x2: B.x, y2: B.y, 'stroke-width': 8 }, under);
+      }
+    }
+  }
+
+  // 結合
+  const bondsG = el('g', { class: 'bond' }, svg);
+  for (const b of mol.bonds) drawBond(bondsG, b);
+
+  // 原子記号
+  const atomsG = el('g', {}, svg);
+  for (const a of mol.atoms) if (isLabeled(a)) drawAtomLabel(atomsG, a);
+
+  // ドラッグ中のプレビュー
+  if (drag && drag.preview) {
+    const { from, to } = drag.preview;
+    el('line', { class: 'preview', x1: from.x, y1: from.y, x2: to.x, y2: to.y }, svg);
+  }
+  if (drag && drag.rubber) {
+    const r = drag.rubber;
+    el('rect', {
+      class: 'rubber',
+      x: Math.min(r.x0, r.x1), y: Math.min(r.y0, r.y1),
+      width: Math.abs(r.x1 - r.x0), height: Math.abs(r.y1 - r.y0),
+    }, svg);
+  }
+
+  document.getElementById('count').textContent =
+    `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}`;
+  document.getElementById('undo').disabled = !undoStack.length;
+  document.getElementById('redo').disabled = !redoStack.length;
+}
+
+// =========================================================
+// マウス操作
+// =========================================================
+svg.addEventListener('pointerdown', evt => {
+  if (evt.button !== 0) return;
+  svg.setPointerCapture(evt.pointerId);
+  const p = svgPoint(evt);
+  const hit = hitTest(p);
+  drag = { start: p, hit, moved: false, before: snapshot() };
+
+  if (tool.kind === 'select') {
+    if (hit) {
+      const key = (hit.type === 'atom' ? 'a' : 'b') + hit.id;
+      if (evt.shiftKey) {
+        selection.has(key) ? selection.delete(key) : selection.add(key);
+      } else if (!selection.has(key)) {
+        selection = new Set([key]);
+      }
+      drag.mode = 'move';
+      drag.last = p;
+    } else {
+      if (!evt.shiftKey) selection.clear();
+      drag.mode = 'rubber';
+      drag.rubber = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    }
+  } else if (tool.kind === 'bond') {
+    drag.mode = 'bond';
+    drag.fromAtom = hit && hit.type === 'atom' ? atomById(hit.id) : null;
+  }
+  render();
+});
+
+svg.addEventListener('pointermove', evt => {
+  const p = svgPoint(evt);
+  if (!drag) {
+    const h = hitTest(p);
+    if (JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
+    return;
+  }
+  if (dist(p, drag.start) > 4) drag.moved = true;
+
+  if (drag.mode === 'move' && drag.moved) {
+    const dx = p.x - drag.last.x, dy = p.y - drag.last.y;
+    drag.last = p;
+    for (const id of selectedAtomIds()) {
+      const a = atomById(id);
+      a.x += dx; a.y += dy;
+    }
+    drag.didMove = true;
+    render();
+  } else if (drag.mode === 'rubber') {
+    drag.rubber.x1 = p.x; drag.rubber.y1 = p.y;
+    render();
+  } else if (drag.mode === 'bond' && drag.moved && (!drag.hit || drag.hit.type === 'atom')) {
+    const from = drag.fromAtom || drag.start;
+    drag.preview = { from, to: bondEndFromDrag(from, p) };
+    render();
+  }
+});
+
+svg.addEventListener('pointerup', evt => {
+  if (!drag) return;
+  const p = svgPoint(evt);
+  const d = drag;
+  drag = null;
+
+  if (d.mode === 'move') {
+    if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
+    else render();
+    return;
+  }
+
+  if (d.mode === 'rubber') {
+    const r = d.rubber;
+    const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1);
+    const y0 = Math.min(r.y0, r.y1), y1 = Math.max(r.y0, r.y1);
+    const inside = a => a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1;
+    for (const a of mol.atoms) if (inside(a)) selection.add('a' + a.id);
+    for (const b of mol.bonds) {
+      if (inside(atomById(b.a)) && inside(atomById(b.b))) selection.add('b' + b.id);
+    }
+    render();
+    return;
+  }
+
+  if (tool.kind === 'erase') {
+    if (d.hit) {
+      commit();
+      d.hit.type === 'atom' ? deleteAtom(d.hit.id) : deleteBond(d.hit.id);
+      hover = null;
+      changed();
+    }
+    return;
+  }
+
+  if (tool.kind === 'atom') {
+    commit();
+    if (d.hit && d.hit.type === 'atom') {
+      atomById(d.hit.id).el = tool.el;
+    } else if (!d.hit) {
+      addAtom(p.x, p.y, tool.el);
+    } else {
+      undoStack.pop();
+      return;
+    }
+    changed();
+    return;
+  }
+
+  if (tool.kind === 'bond') {
+    // 結合をクリック: 結合次数を変える
+    if (d.hit && d.hit.type === 'bond' && !d.moved) {
+      commit();
+      const b = bondById(d.hit.id);
+      if (tool.order === 1) b.order = b.order % 3 + 1;           // 単結合ツール: 1→2→3→1
+      else b.order = b.order === tool.order ? 1 : tool.order;   // 同じなら単結合に戻す
+      changed();
+      return;
+    }
+    if (d.hit && d.hit.type === 'bond') { render(); return; }
+
+    commit();
+    let from = d.fromAtom;
+    if (!from) from = addAtom(d.start.x, d.start.y, 'C');
+    let to;
+    if (d.moved) {
+      const end = bondEndFromDrag(from, p);
+      to = atomNear(end, from.id) || atomNear(p, from.id) || addAtom(end.x, end.y, 'C');
+    } else {
+      const a = autoDirection(from, tool.order);
+      const end = { x: from.x + Math.cos(a) * style.bondLength, y: from.y + Math.sin(a) * style.bondLength };
+      to = atomNear(end, from.id) || addAtom(end.x, end.y, 'C');
+    }
+    addBond(from.id, to.id, tool.order);
+    hover = { type: 'atom', id: to.id };
+    changed();
+  }
+});
+
+function bondEndFromDrag(from, p) {
+  const snapTarget = atomNear(p, from.id);
+  if (snapTarget) return { x: snapTarget.x, y: snapTarget.y };
+  const a = snapAngle(angleOf(from, p));
+  return { x: from.x + Math.cos(a) * style.bondLength, y: from.y + Math.sin(a) * style.bondLength };
+}
+
+function selectedAtomIds() {
+  const ids = new Set();
+  for (const key of selection) {
+    if (key[0] === 'a') ids.add(+key.slice(1));
+    else {
+      const b = bondById(+key.slice(1));
+      if (b) { ids.add(b.a); ids.add(b.b); }
+    }
+  }
+  return ids;
+}
+
+svg.addEventListener('pointerleave', () => {
+  if (!drag && hover) { hover = null; render(); }
+});
+
+// =========================================================
+// キーボード
+// =========================================================
+const ELEMENT_KEYS = { c: 'C', h: 'H', n: 'N', o: 'O', s: 'S', p: 'P', f: 'F', l: 'Cl', b: 'Br', i: 'I' };
+
+document.addEventListener('keydown', evt => {
+  const mod = evt.metaKey || evt.ctrlKey;
+  if (mod && evt.key.toLowerCase() === 'z') {
+    evt.preventDefault();
+    evt.shiftKey ? redo() : undo();
+    return;
+  }
+  if (mod && evt.key.toLowerCase() === 'y') { evt.preventDefault(); redo(); return; }
+  if (mod && evt.key.toLowerCase() === 'a') {
+    evt.preventDefault();
+    selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id)]);
+    setTool({ kind: 'select' });
+    return;
+  }
+  if (mod) return;
+
+  if (evt.key === 'Delete' || evt.key === 'Backspace') {
+    evt.preventDefault();
+    if (selection.size) {
+      commit();
+      for (const key of selection) {
+        if (key[0] === 'b') deleteBond(+key.slice(1));
+      }
+      for (const key of selection) {
+        if (key[0] === 'a') deleteAtom(+key.slice(1));
+      }
+      selection.clear();
+      changed();
+    } else if (hover) {
+      commit();
+      hover.type === 'atom' ? deleteAtom(hover.id) : deleteBond(hover.id);
+      hover = null;
+      changed();
+    }
+    return;
+  }
+  if (evt.key === 'Escape') { selection.clear(); render(); return; }
+
+  const k = evt.key.toLowerCase();
+
+  // マウスを原子に重ねてキーを押すと元素を変える
+  if (hover && hover.type === 'atom' && ELEMENT_KEYS[k]) {
+    commit();
+    atomById(hover.id).el = ELEMENT_KEYS[k];
+    changed();
+    return;
+  }
+  // マウスを結合に重ねて 1/2/3 を押すと結合次数を変える
+  if (hover && hover.type === 'bond' && ['1', '2', '3'].includes(k)) {
+    commit();
+    bondById(hover.id).order = +k;
+    changed();
+    return;
+  }
+
+  if (k === 'v') setTool({ kind: 'select' });
+  else if (k === 'e') setTool({ kind: 'erase' });
+  else if (k === '1' || k === '2' || k === '3') setTool({ kind: 'bond', order: +k });
+});
+
+// =========================================================
+// ツールバー
+// =========================================================
+const HINTS = {
+  select: 'クリックで選択、ドラッグで移動、空白をドラッグで範囲選択。Shiftで追加選択。Deleteで削除。',
+  erase: '原子または結合をクリックで削除。',
+  bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更。原子に重ねて N, O などのキーで元素を変更。',
+  atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
+};
+
+function setTool(t) {
+  tool = { ...tool, ...t };
+  for (const btn of document.querySelectorAll('[data-tool]')) {
+    const tt = btn.dataset.tool;
+    const active =
+      (tt === 'select' && tool.kind === 'select') ||
+      (tt === 'erase' && tool.kind === 'erase') ||
+      (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order) ||
+      (tt === 'atom' && tool.kind === 'atom' && btn.dataset.el === tool.el);
+    btn.classList.toggle('active', active);
+  }
+  document.getElementById('hint').textContent = HINTS[tool.kind];
+  svg.style.cursor = tool.kind === 'select' ? 'default' : 'crosshair';
+}
+
+for (const btn of document.querySelectorAll('[data-tool]')) {
+  btn.addEventListener('click', () => {
+    const tt = btn.dataset.tool;
+    if (tt.startsWith('bond')) setTool({ kind: 'bond', order: +tt.slice(4) });
+    else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
+    else setTool({ kind: tt });
+  });
+}
+document.getElementById('undo').addEventListener('click', undo);
+document.getElementById('redo').addEventListener('click', redo);
+document.getElementById('clear').addEventListener('click', () => {
+  if (!mol.atoms.length) return;
+  commit();
+  mol = { atoms: [], bonds: [] };
+  selection.clear();
+  changed();
+});
+
+// =========================================================
+// 起動
+// =========================================================
+try {
+  const saved = localStorage.getItem('chem-editor-autosave');
+  if (saved) restore(saved);
+} catch (e) { /* 保存データが壊れていたら無視 */ }
+
+setTool({ kind: 'bond', order: 1 });
+render();
+
+// テスト用に外から触れるようにしておく
+window.chemEditor = { get mol() { return mol; }, style, undo, redo };
