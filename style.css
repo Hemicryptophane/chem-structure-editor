@@ -97,3 +97,5 @@ main {
 .rotate-handle .rotate-arrow { fill: #3c78e6; font: bold 12px -apple-system, sans-serif; }
 .angle-label { font: 12px -apple-system, sans-serif; fill: #3c78e6; }
 #canvas * { pointer-events: none; }
+.scale-handle { fill: #fff; stroke: #3c78e6; stroke-width: 1.5; }
+#count { white-space: nowrap; margin-left: 12px; }

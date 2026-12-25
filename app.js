@@ -31,6 +31,7 @@ let drag = null;             // ドラッグ中の情報
 let selection = new Set();   // 'a12' / 'b5' のような文字列
 let pointer = null;          // マウスの現在位置（環のプレビュー用）
 let rotateHandle = null;     // 回転ハンドルの位置
+let scaleHandle = null;      // 拡大縮小ハンドルの位置
 
 const svg = document.getElementById('canvas');
 const NS = 'http://www.w3.org/2000/svg';
@@ -360,6 +361,8 @@ function line(g, p, q, width) {
 
 // 二重結合の内側の線をどちら側に置くか: +1 / -1 / 0(中央)
 function doubleBondSide(bond) {
+  // 手動で位置を決めた二重結合はそれに従う
+  if (bond.pos === 1 || bond.pos === -1 || bond.pos === 0) return bond.pos;
   const A = atomById(bond.a), B = atomById(bond.b);
   const dx = B.x - A.x, dy = B.y - A.y;
   let left = 0, right = 0;
@@ -374,6 +377,13 @@ function doubleBondSide(bond) {
   }
   if (left === right) return 0;
   return left > right ? 1 : -1;
+}
+
+// 二重結合の内側の線の位置を 片側 → 反対側 → 中央 → … と切り替える
+function cycleDoubleBondPos(bond) {
+  const cur = doubleBondSide(bond);
+  const order = [1, -1, 0];
+  bond.pos = order[(order.indexOf(cur) + 1) % 3];
 }
 
 function drawBond(g, bond) {
@@ -469,8 +479,9 @@ function render() {
   }
   // 選択範囲の枠と回転ハンドル
   rotateHandle = null;
+  scaleHandle = null;
   const selIds = selectedAtomIds();
-  if (tool.kind === 'select' && selIds.size >= 2 && (!drag || drag.mode === 'rotate')) {
+  if (tool.kind === 'select' && selIds.size >= 2 && (!drag || drag.mode === 'rotate' || drag.mode === 'scale')) {
     const pts = [...selIds].map(atomById).filter(Boolean);
     const x0 = Math.min(...pts.map(a => a.x)) - 14, x1 = Math.max(...pts.map(a => a.x)) + 14;
     const y0 = Math.min(...pts.map(a => a.y)) - 14, y1 = Math.max(...pts.map(a => a.y)) + 14;
@@ -481,6 +492,9 @@ function render() {
     el('circle', { cx: hx, cy: hy, r: 8 }, h);
     el('text', { x: hx, y: hy + 4, 'text-anchor': 'middle', class: 'rotate-arrow' }, h).textContent = '↻';
     rotateHandle = { x: hx, y: hy };
+    // 右下の角: 拡大縮小ハンドル
+    el('rect', { class: 'scale-handle', x: x1 - 5, y: y1 - 5, width: 10, height: 10 }, svg);
+    scaleHandle = { x: x1, y: y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
   if (hover && !drag) {
@@ -518,6 +532,10 @@ function render() {
     const { from, to } = drag.preview;
     el('line', { class: 'preview', x1: from.x, y1: from.y, x2: to.x, y2: to.y }, svg);
   }
+  if (drag && drag.mode === 'scale' && drag.factor !== undefined) {
+    const t = el('text', { class: 'angle-label', x: drag.last.x + 14, y: drag.last.y + 18 }, svg);
+    t.textContent = `${Math.round(drag.factor * 100)}%`;
+  }
   if (drag && drag.mode === 'rotate' && drag.angleDeg !== undefined) {
     const t = el('text', { class: 'angle-label', x: drag.last.x + 14, y: drag.last.y - 10 }, svg);
     t.textContent = `${Math.round(drag.angleDeg)}°`;
@@ -546,6 +564,16 @@ svg.addEventListener('pointerdown', evt => {
   const p = svgPoint(evt);
   const hit = hitTest(p);
   drag = { start: p, hit, moved: false, before: snapshot() };
+
+  if (tool.kind === 'select' && scaleHandle && dist(p, scaleHandle) <= 10) {
+    drag.mode = 'scale';
+    drag.center = { x: scaleHandle.cx, y: scaleHandle.cy };
+    drag.startD = dist(drag.center, p) || 1;
+    drag.orig = [...selectedAtomIds()].map(id => { const a = atomById(id); return { id, x: a.x, y: a.y }; });
+    drag.last = p;
+    render();
+    return;
+  }
 
   if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= 10) {
     const ids = [...selectedAtomIds()];
@@ -594,6 +622,22 @@ svg.addEventListener('pointermove', evt => {
   }
   if (dist(p, drag.start) > 4) drag.moved = true;
 
+  if (drag.mode === 'scale') {
+    let f = Math.max(0.1, dist(drag.center, p) / drag.startD);
+    // Shiftを押していなければ5%刻み
+    if (!evt.shiftKey) f = Math.max(0.05, Math.round(f * 20) / 20);
+    for (const o of drag.orig) {
+      const atom = atomById(o.id);
+      atom.x = drag.center.x + (o.x - drag.center.x) * f;
+      atom.y = drag.center.y + (o.y - drag.center.y) * f;
+    }
+    drag.factor = f;
+    drag.last = p;
+    drag.didMove = f !== 1;
+    render();
+    return;
+  }
+
   if (drag.mode === 'rotate') {
     let a = angleOf(drag.center, p) - drag.startAngle;
     // Shiftを押していなければ15°刻み
@@ -640,7 +684,7 @@ svg.addEventListener('pointerup', evt => {
   const d = drag;
   drag = null;
 
-  if (d.mode === 'move' || d.mode === 'rotate') {
+  if (d.mode === 'move' || d.mode === 'rotate' || d.mode === 'scale') {
     if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
     else render();
     return;
@@ -696,8 +740,10 @@ svg.addEventListener('pointerup', evt => {
     if (d.hit && d.hit.type === 'bond' && !d.moved) {
       commit();
       const b = bondById(d.hit.id);
-      if (tool.order === 1) b.order = b.order % 3 + 1;           // 単結合ツール: 1→2→3→1
-      else b.order = b.order === tool.order ? 1 : tool.order;   // 同じなら単結合に戻す
+      if (tool.order === 2 && b.order === 2) cycleDoubleBondPos(b); // 二重結合ツールで二重結合: 線の位置を切り替え
+      else if (tool.order === 1) b.order = b.order % 3 + 1;         // 単結合ツール: 1→2→3→1
+      else b.order = b.order === tool.order ? 1 : tool.order;       // 三重結合ツール: 同じなら単結合に戻す
+      if (b.order !== 2) delete b.pos;
       changed();
       return;
     }
@@ -820,7 +866,9 @@ document.addEventListener('keydown', evt => {
   // マウスを結合に重ねて 1/2/3 を押すと結合次数を変える
   if (hover && hover.type === 'bond' && ['1', '2', '3'].includes(k)) {
     commit();
-    bondById(hover.id).order = +k;
+    const hb = bondById(hover.id);
+    if (+k === 2 && hb.order === 2) cycleDoubleBondPos(hb);
+    else { hb.order = +k; if (hb.order !== 2) delete hb.pos; }
     changed();
     return;
   }
@@ -834,9 +882,9 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
-  select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルをドラッグで回転（15°刻み、Shiftで自由）。Deleteで削除。',
+  select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
   erase: '原子または結合をクリックで削除。',
-  bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更。原子に重ねて N, O などのキーで元素を変更。',
+  bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更（二重結合ツールで二重結合をクリックすると線の位置を切り替え）。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
   ring: '空白をクリックで環を置く。辺に重ねて青くなったらクリックで縮環。原子をクリックでその原子から環をつなげる。',
 };
