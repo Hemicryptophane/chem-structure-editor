@@ -37,12 +37,8 @@ const STYLE_PRESETS = {
     bondLength: 12.19, lineWidth: 0.454, boldWidth: 1.587, bondSpacing: 0.20, marginWidth: 1.247, hashSpacing: 1.758,
     fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 9,
   },
-  Elsevier: { // Elsevier 共通の書式はないため、ChemDraw に入っている Elsevier 誌 Phytomedicine のスタイル
-    bondLength: 20, lineWidth: 1, boldWidth: 1.33, bondSpacing: 0.08, marginWidth: 1.25, hashSpacing: 3,
-    fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 12,
-  },
 };
-const STYLE_NAMES = { ACS1996: 'ACS 1996', Wiley: 'Wiley', RSC: 'RSC', Elsevier: 'Elsevier' };
+const STYLE_NAMES = { ACS1996: 'ACS 1996', Wiley: 'Wiley', RSC: 'RSC' };
 // 矢印などの長さは線幅に比例させて、各スタイルの値を補う
 for (const [k, p] of Object.entries(STYLE_PRESETS)) {
   if (k === 'ACS1996') continue;
@@ -2405,7 +2401,7 @@ function updateFormulaBox() {
 }
 
 // =========================================================
-// 書式（ACS 1996 / Wiley / RSC / Elsevier）の切り替え
+// 書式（ACS 1996 / Wiley / RSC）の切り替え
 // 描いてある図は、新しい結合の長さに合わせて拡大・縮小する（ChemDraw の「書式を適用」と同じ）
 // =========================================================
 function setStyleValues(name) {
