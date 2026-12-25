@@ -1519,7 +1519,9 @@ svg.addEventListener('pointerup', evt => {
     commit();
     const col = tool.color.toLowerCase() === '#000000' ? '#ee8f8f' : tool.color;
     const r = style.bondLength * 0.3, size = style.fontSize;
-    mol.shapes.push({ id: nextId++, c: { x: p.x, y: p.y }, r, color: col, layer: 'front', ball: true });
+    mol.shapes.push(tool.solid
+      ? { id: nextId++, c: { x: p.x, y: p.y }, r, color: col, layer: 'front' }   // 塗りつぶしの丸
+      : { id: nextId++, c: { x: p.x, y: p.y }, r, color: col, layer: 'front', ball: true });
     mol.texts.push({ id: nextId++, x: p.x + r + size * 0.3, y: p.y + size * 0.35, size, runs: [{ t: '= B', v: 'n' }] });
     changed();
     showToast('説明文は、テキストツールでクリックすると書き換えられます');
@@ -1899,7 +1901,7 @@ function setTool(t) {
       (tt === 'shape' && tool.kind === 'shape' && !!tool.ball === (btn.dataset.ball === '1')) ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
-      (tt === 'legend' && tool.kind === 'legend') ||
+      (tt === 'legend' && tool.kind === 'legend' && !!tool.solid === (btn.dataset.solid === '1')) ||
       (tt === 'icosa' && tool.kind === 'icosa' && (btn.dataset.variant || 'plain') === (tool.variant || 'plain')) ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
@@ -1920,6 +1922,7 @@ for (const btn of document.querySelectorAll('[data-tool]')) {
     else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
     else if (tt === 'arrow') setTool({ kind: 'arrow', arrow: btn.dataset.arrow });
     else if (tt === 'charge') setTool({ kind: 'charge', delta: +btn.dataset.delta });
+    else if (tt === 'legend') setTool({ kind: 'legend', solid: btn.dataset.solid === '1' });
     else if (tt === 'shape') setTool({ kind: 'shape', ball: btn.dataset.ball === '1' });
     else if (tt === 'icosa') setTool({ kind: 'icosa', variant: btn.dataset.variant || 'plain' });
     else if (tt === 'ring') setTool({ kind: 'ring', size: +btn.dataset.size, aromatic: btn.dataset.aromatic === '1' });
