@@ -394,17 +394,37 @@ function placeChain(from, fromAtom, pts) {
 }
 
 // =========================================================
-// 正二十面体（カルボラン・ボラン骨格など）。頂点を上にして少し傾けて見た投影図（12 頂点・30 辺）
+// 正二十面体（カルボラン・B12 クラスターなど）
+// 頂点を上下にして少し手前に傾けた図。手前の辺は太線、奥の辺は細い灰色
 // =========================================================
-const ICOSA_V = [[0,-0.8818],[0.846,-0.361],[0.1769,-0.0826],[-0.7367,-0.235],[-0.6322,-0.6076],[0.346,-0.6855],[0.6322,0.6076],[-0.346,0.6855],[-0.846,0.361],[-0.1769,0.0826],[0.7367,0.235],[0,0.8818]];
-const ICOSA_E = [[0,1],[1,2],[1,6],[2,6],[6,7],[6,11],[0,2],[2,3],[2,7],[3,7],[7,8],[7,11],[0,3],[3,4],[3,8],[4,8],[8,9],[8,11],[0,4],[4,5],[4,9],[5,9],[9,10],[9,11],[0,5],[5,1],[5,10],[1,10],[10,6],[10,11]];
+const ICOSA = (() => {
+  const R = 0.8507, zt = 0.9511, zr = 0.4253, tilt = deg(18);
+  const V = [[0, 0, zt]];
+  for (let i = 0; i < 5; i++) { const a = deg(-90 + 72 * i); V.push([R * Math.cos(a), R * Math.sin(a), zr]); }
+  for (let i = 0; i < 5; i++) { const a = deg(-54 + 72 * i); V.push([R * Math.cos(a), R * Math.sin(a), -zr]); }
+  V.push([0, 0, -zt]);
+  const E = [];
+  for (let i = 0; i < 5; i++) {
+    const j = (i + 1) % 5;
+    E.push([0, 1 + i], [1 + i, 1 + j], [1 + i, 6 + i], [1 + j, 6 + i], [6 + i, 6 + j], [6 + i, 11]);
+  }
+  // 画面: x はそのまま、y は「上下（z）」と「手前（y）」から。depth は手前ほど大きい
+  const P = V.map(([x, y, z]) => ({ x, y: -z * Math.cos(tilt) + y * Math.sin(tilt), depth: y * Math.cos(tilt) + z * Math.sin(tilt) }));
+  return { P, E };
+})();
 function icosaPoints(c) {
-  const k = style.bondLength * 1.8;
-  return ICOSA_V.map(([x, y]) => ({ x: c.x + x * k, y: c.y + y * k }));
+  const k = style.bondLength * 3;
+  return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
 function placeIcosahedron(c) {
-  const ids = icosaPoints(c).map(q => addAtom(q.x, q.y, tool.icosaEl || 'C').id);
-  for (const [i, j] of ICOSA_E) addBond(ids[i], ids[j], 1);
+  const pts = icosaPoints(c);
+  const ids = pts.map(q => addAtom(q.x, q.y, tool.icosaEl || 'C').id);
+  for (const [i, j] of ICOSA.E) {
+    const b = addBond(ids[i], ids[j], 1);
+    const d = (pts[i].depth + pts[j].depth) / 2;
+    if (d > 0.25) b.stereo = 'bold';          // 手前の辺
+    else if (d < -0.25) b.color = '#a0a0a0';   // 奥の辺
+  }
 }
 
 // =========================================================
@@ -1068,7 +1088,7 @@ function render() {
   }
   if (tool.kind === 'icosa' && pointer && !drag) {
     const pts = icosaPoints(pointer);
-    for (const [i, j] of ICOSA_E) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
+    for (const [i, j] of ICOSA.E) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
   if (drag && drag.chainPreview) {
     const cp = drag.chainPreview;
