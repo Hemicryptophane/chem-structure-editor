@@ -762,9 +762,23 @@ svg.addEventListener('pointerup', evt => {
     if (d.hit && d.hit.type === 'bond' && !d.moved) {
       commit();
       const b = bondById(d.hit.id);
-      if (tool.order === 2 && b.order === 2) cycleDoubleBondPos(b); // 二重結合ツールで二重結合: 線の位置を切り替え
-      else if (tool.order === 1) b.order = b.order % 3 + 1;         // 単結合ツール: 1→2→3→1
-      else b.order = b.order === tool.order ? 1 : tool.order;       // 三重結合ツール: 同じなら単結合に戻す
+      if (tool.order === 2 && b.order === 2) {
+        cycleDoubleBondPos(b);                         // 二重結合ツール: 線の位置を 片側→反対側→中央 と切り替え
+      } else if (tool.order === 1) {
+        // 単結合ツール: 単結合 → 二重結合（自動の位置）→ 反対側 → 中央 → 単結合
+        if (b.order === 1) { b.order = 2; delete b.pos; b.cycleStart = doubleBondSide(b); }
+        else if (b.order === 2) {
+          const start = b.cycleStart === undefined ? doubleBondSide(b) : b.cycleStart;
+          const cur = doubleBondSide(b);
+          const seq = start === 0 ? [0, 1, -1] : [start, -start, 0];
+          const i = seq.indexOf(cur);
+          if (i === seq.length - 1 || i < 0) { b.order = 1; delete b.cycleStart; }
+          else b.pos = seq[i + 1];
+        } else b.order = 1;                            // 三重結合 → 単結合
+      } else {
+        b.order = b.order === tool.order ? 1 : tool.order; // 三重結合ツール: 同じなら単結合に戻す
+      }
+      if (b.order !== 2) { delete b.pos; delete b.cycleStart; }
       if (b.order !== 2) delete b.pos;
       changed();
       return;
@@ -906,7 +920,7 @@ document.addEventListener('keydown', evt => {
 const HINTS = {
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
   erase: '原子または結合をクリックで削除。',
-  bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更（二重結合ツールで二重結合をクリックすると線の位置を切り替え）。原子に重ねて N, O などのキーで元素を変更。',
+  bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックすると 単結合→二重結合→線の位置を反対側→中央→単結合 と切り替え（三重結合は三重結合ツールで）。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
   ring: '空白をクリックで環を置く。辺に重ねて青くなったらクリックで縮環。原子をクリックでその原子から環をつなげる。',
 };
