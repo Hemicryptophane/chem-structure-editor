@@ -478,36 +478,25 @@ function icosaPoints(c, variant) {
   const k = style.bondLength * (variant === 'B' ? 2.4 : 1);
   return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
-// B12Br12 用: 2 回軸の方向から少し傾けて見た向き（x 右、y 下、depth 手前が正、辺の長さ 1）
-const ICOSA_BR = (() => {
-  const H = [[0.006, -0.903, 0.298], [-0.017, -0.670, -0.674], [-0.809, -0.486, -0.116], [-0.500, -0.188, 0.787], [0.500, -0.188, 0.787]];
-  const half = H.map(([x, y, z]) => [x, y, z]);
-  const V = [half[0], half[1], half[2], [0.809, -0.486, -0.116], half[3], half[4],
-             [-0.500, 0.188, -0.787], [0.500, 0.188, -0.787], [-0.809, 0.486, 0.116], [0.809, 0.486, 0.116], [0.017, 0.670, 0.674], [-0.006, 0.903, -0.298]];
-  const E = [];
-  for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) {
-    const d = Math.hypot(V[i][0] - V[j][0], V[i][1] - V[j][1], V[i][2] - V[j][2]);
-    if (d < 1.2) E.push([i, j]);
-  }
-  return { V, E };
-})();
-// ChemDraw で描いた B12Br12 と同じ図: 緑の B、青い Br、奥の辺は細い灰色
+// ChemDraw で描いた B12Br12（送ってもらった cdxml）の座標そのまま。結合 14.4 pt のときの pt 単位
+const B12BR12 = {
+  A: [[-15.64,5.86,'B'],[15.17,5.74,'B'],[-26.22,15.45,'B'],[-0.23,31.43,'B'],[25.83,15.45,'B'],[25.70,-15.44,'B'],[-0.23,-21.34,'B'],[-25.83,-15.44,'B'],[-0.23,-30.29,'B'],[-0.23,20.37,'B'],[-0.20,-50.77,'Br'],[-39.61,-22.36,'Br'],[43.50,-22.17,'Br'],[42.96,25.40,'Br'],[-0.20,51.58,'Br'],[-39.89,23.76,'Br'],[-37.25,4.38,'Br'],[37.38,4.98,'Br'],[8.50,-38.00,'Br'],[-36.82,-7.42,'Br'],[37.66,-7.33,'Br'],[15.77,-5.83,'B'],[-17.56,-5.71,'B'],[-12.39,37.60,'Br']],
+  // g: 奥の灰色の線 / b: 手前の太線 / n: ふつうの線
+  B: [[0,7,'g'],[6,18,'n'],[0,19,'n'],[1,20,'n'],[1,0,'g'],[0,2,'g'],[0,3,'g'],[1,3,'g'],[1,4,'g'],[21,5,'b'],[6,5,'g'],[7,6,'g'],[22,7,'b'],[0,6,'g'],[2,7,'b'],[4,5,'b'],[1,6,'g'],[21,22,'b'],[1,5,'g'],[7,8,'b'],[6,8,'n'],[5,8,'b'],[22,8,'b'],[21,8,'b'],[2,22,'b'],[9,22,'b'],[9,21,'b'],[4,21,'b'],[9,3,'n'],[2,3,'b'],[2,9,'b'],[9,4,'b'],[4,3,'b'],[8,10,'b'],[7,11,'n'],[5,12,'n'],[4,13,'b'],[3,14,'b'],[2,15,'b'],[21,17,'b'],[22,16,'b'],[9,23,'b']],
+};
+// 送ってもらった ChemDraw の図と同じ B12Br12: 緑の B、青い Br、手前は太線、奥は灰色
 function placeB12Br12(c) {
-  const k = style.bondLength * 3.8;            // かごの辺（元の図と同じく、文字 10 pt に対してこの大きさ）
-  const B_COL = '#3aa53a', BR_COL = '#1f3fff';
-  const ids = ICOSA_BR.V.map(([x, y, z]) => {
-    const a = addAtom(c.x + x * k, c.y + y * k, 'B'); a.color = B_COL; a.depth = z; return a.id;
+  const f = style.bondLength / 14.4;
+  const ids = B12BR12.A.map(([x, y, el]) => {
+    const a = addAtom(c.x + x * f, c.y + y * f, el);
+    a.color = el === 'B' ? '#339933' : '#0000ff';
+    return a.id;
   });
-  for (const [i, j] of ICOSA_BR.E) {
+  for (const [i, j, kind] of B12BR12.B) {
     const b = addBond(ids[i], ids[j], 1);
-    if (ICOSA_BR.V[i][2] + ICOSA_BR.V[j][2] < -0.6) { b.depth = -1; b.thin = true; b.color = '#9a9a9a'; }
+    if (kind === 'g') { b.color = '#999999'; b.depth = -1; }
+    if (kind === 'b') { b.stereo = 'bold'; b.depth = 1; }
   }
-  ICOSA_BR.V.forEach(([x, y, z], i) => {
-    const n = Math.hypot(x, y, z), L = k * 0.69;
-    const br = addAtom(c.x + x * k + x / n * L, c.y + y * k + y / n * L, 'Br'); br.color = BR_COL;
-    const b = addBond(ids[i], br.id, 1);
-    if (z < -0.2) { b.depth = -1; b.thin = true; }
-  });
 }
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
@@ -1256,9 +1245,9 @@ function render() {
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
   if (tool.kind === 'icosa' && pointer && !drag) {
-    const br = tool.variant === 'BBr', k = style.bondLength * 3.8;
-    const pts = br ? ICOSA_BR.V.map(([x, y]) => ({ x: pointer.x + x * k, y: pointer.y + y * k })) : icosaPoints(pointer, tool.variant);
-    for (const [i, j] of (br ? ICOSA_BR.E : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
+    const br = tool.variant === 'BBr', f = style.bondLength / 14.4;
+    const pts = br ? B12BR12.A.map(([x, y]) => ({ x: pointer.x + x * f, y: pointer.y + y * f })) : icosaPoints(pointer, tool.variant);
+    for (const [i, j] of (br ? B12BR12.B : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
   if (drag && drag.chainPreview) {
     const cp = drag.chainPreview;
