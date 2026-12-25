@@ -27,7 +27,32 @@ const STYLE_PRESETS = {
     arrowLength: 43.2,   // クリックしたときの矢印の長さ（結合長の3倍）
     arrowGap: 1.6,       // 平衡・逆合成矢印の2本の線の間隔の半分
   },
+  // 以下は ChemDraw に入っている各出版社のスタイルシートの値（ChemDraw ユーザーガイドより）。
+  // 矢印の大きさは ACS と同じ比率を使う
+  Wiley: {   // Wiley Document（Angew. Chem.、Chem. Eur. J. など Wiley-VCH）
+    bondLength: 17, lineWidth: 0.75, boldWidth: 2.6, bondSpacing: 0.18, marginWidth: 2, hashSpacing: 2.6,
+    fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 12,
+  },
+  RSC: {     // RSC（結合 0.43 cm、線 0.016 cm、太線 0.056 cm、余白 0.044 cm、破線 0.062 cm、Arial 9 pt）
+    bondLength: 12.19, lineWidth: 0.454, boldWidth: 1.587, bondSpacing: 0.20, marginWidth: 1.247, hashSpacing: 1.758,
+    fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 9,
+  },
+  Elsevier: { // Elsevier 共通の書式はないため、ChemDraw に入っている Elsevier 誌 Phytomedicine のスタイル
+    bondLength: 20, lineWidth: 1, boldWidth: 1.33, bondSpacing: 0.08, marginWidth: 1.25, hashSpacing: 3,
+    fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 12,
+  },
 };
+const STYLE_NAMES = { ACS1996: 'ACS 1996', Wiley: 'Wiley', RSC: 'RSC', Elsevier: 'Elsevier' };
+// 矢印などの長さは線幅に比例させて、各スタイルの値を補う
+for (const [k, p] of Object.entries(STYLE_PRESETS)) {
+  if (k === 'ACS1996') continue;
+  const a = STYLE_PRESETS.ACS1996, r = p.lineWidth / a.lineWidth;
+  Object.assign(p, {
+    arrowHeadLength: a.arrowHeadLength * r, arrowHeadHalfWidth: a.arrowHeadHalfWidth * r, arrowHeadCenter: a.arrowHeadCenter,
+    arrowLength: p.bondLength * 3, arrowGap: a.arrowGap * r,
+  }, { ...p });
+}
+let styleName = 'ACS1996';
 const style = { ...STYLE_PRESETS.ACS1996 };
 
 // ---------- 画面の表示（拡大率とスクロール位置） ----------
@@ -236,11 +261,13 @@ function implicitH(atom) {
 // 履歴（元に戻す / やり直し）
 // =========================================================
 function snapshot() {
-  return JSON.stringify({ unit: 'pt', mol, nextId });
+  return JSON.stringify({ unit: 'pt', mol, nextId, styleName });
 }
 
 function restore(snap) {
   const data = JSON.parse(snap);
+  const sn = data.styleName && STYLE_PRESETS[data.styleName] ? data.styleName : 'ACS1996';
+  if (sn !== styleName) setStyleValues(sn);
   mol = data.mol;
   if (!mol.arrows) mol.arrows = [];
   if (!mol.texts) mol.texts = [];
@@ -2272,6 +2299,36 @@ function updateFormulaBox() {
     (r.unknown.length ? `<div class="fb-warn">計算に入っていない略号: ${esc([...new Set(r.unknown)].join(', '))}</div>` : '');
   box.hidden = false;
 }
+
+// =========================================================
+// 書式（ACS 1996 / Wiley / RSC / Elsevier）の切り替え
+// 描いてある図は、新しい結合の長さに合わせて拡大・縮小する（ChemDraw の「書式を適用」と同じ）
+// =========================================================
+function setStyleValues(name) {
+  styleName = name;
+  Object.assign(style, STYLE_PRESETS[name]);
+  const sel = document.getElementById('style-select');
+  if (sel) sel.value = name;
+}
+function applyStyle(name) {
+  if (!STYLE_PRESETS[name] || name === styleName) return;
+  commit();
+  const k = STYLE_PRESETS[name].bondLength / style.bondLength;
+  const fk = STYLE_PRESETS[name].fontSize / style.fontSize;
+  const pts = [...mol.atoms, ...mol.texts, ...mol.arrows.flatMap(a => [a.p1, a.p2]), ...mol.brackets.flatMap(b => [b.p1, b.p2]), ...mol.shapes.map(sh => sh.c)];
+  if (pts.length) {
+    const cx = (Math.min(...pts.map(q => q.x)) + Math.max(...pts.map(q => q.x))) / 2;
+    const cy = (Math.min(...pts.map(q => q.y)) + Math.max(...pts.map(q => q.y))) / 2;
+    for (const q of pts) { q.x = cx + (q.x - cx) * k; q.y = cy + (q.y - cy) * k; }
+    for (const sh of mol.shapes) sh.r *= k;
+    for (const t of mol.texts) if (t.size) t.size = Math.round(t.size * fk * 10) / 10;
+  }
+  setStyleValues(name);
+  fontSizeMain.value = fontSizeInput.value = style.fontSize;
+  changed();
+  showToast(`書式を「${STYLE_NAMES[name]}」にしました（元に戻すで戻せます）`);
+}
+document.getElementById('style-select').addEventListener('change', e => applyStyle(e.target.value));
 
 // =========================================================
 // 文字の大きさ（pt）

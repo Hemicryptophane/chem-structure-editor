@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=33">
+  <link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -103,7 +103,12 @@
       <button id="zoom-out" title="縮小表示">−</button>
       <button id="zoom-label" title="クリックで実寸（100%）表示">200%</button>
       <button id="zoom-in" title="拡大表示">＋</button>
-      <span class="style-badge" title="結合長 14.4 pt、線幅 0.6 pt、二重結合の間隔 18%、Arial 10 pt">ACS 1996</span>
+      <select id="style-select" class="style-select" title="論文の書式（結合の長さ・線の太さ・文字）。ChemDraw の各スタイルシートと同じ値">
+        <option value="ACS1996">ACS 1996</option>
+        <option value="Wiley">Wiley</option>
+        <option value="RSC">RSC</option>
+        <option value="Elsevier">Elsevier</option>
+      </select>
     </div>
     <div class="group" aria-label="ファイル">
       <div class="dl-wrap">
@@ -148,10 +153,10 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=33"></script>
-  <script src="cdx-export.js?v=33"></script>
-  <script src="formula.js?v=33"></script>
-  <script src="export.js?v=33"></script>
-  <script src="app.js?v=33"></script>
+  <script src="cdx-import.js?v=34"></script>
+  <script src="cdx-export.js?v=34"></script>
+  <script src="formula.js?v=34"></script>
+  <script src="export.js?v=34"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>
