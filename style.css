@@ -91,3 +91,9 @@ main {
 .selected-bond { stroke: rgba(60, 120, 230, 0.4); stroke-linecap: round; }
 .preview { stroke: #3c78e6; stroke-dasharray: 4 3; stroke-width: 1.2; }
 .rubber { fill: rgba(60, 120, 230, 0.08); stroke: #3c78e6; stroke-dasharray: 4 3; }
+.hover-bond.strong { stroke: rgba(60, 120, 230, 0.55); }
+.sel-box { fill: none; stroke: #3c78e6; stroke-width: 1; stroke-dasharray: 4 3; }
+.rotate-handle circle { fill: #fff; stroke: #3c78e6; stroke-width: 1.5; cursor: grab; }
+.rotate-handle .rotate-arrow { fill: #3c78e6; font: bold 12px -apple-system, sans-serif; }
+.angle-label { font: 12px -apple-system, sans-serif; fill: #3c78e6; }
+#canvas * { pointer-events: none; }

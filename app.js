@@ -30,6 +30,7 @@ let hover = null;            // { type: 'atom'|'bond', id }
 let drag = null;             // ドラッグ中の情報
 let selection = new Set();   // 'a12' / 'b5' のような文字列
 let pointer = null;          // マウスの現在位置（環のプレビュー用）
+let rotateHandle = null;     // 回転ハンドルの位置
 
 const svg = document.getElementById('canvas');
 const NS = 'http://www.w3.org/2000/svg';
@@ -291,6 +292,19 @@ function setAlternatingDoubleBonds(ringBonds) {
 // 当たり判定
 // =========================================================
 function hitTest(p) {
+  // 環ツールでは辺を優先: 辺の両端付近以外なら、辺の近く（12px以内）で辺を選ぶ
+  if (tool.kind === 'ring') {
+    let bestBond = null, bestBD = 12;
+    for (const b of mol.bonds) {
+      const A = atomById(b.a), B = atomById(b.b);
+      const len2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2 || 1;
+      const t = ((p.x - A.x) * (B.x - A.x) + (p.y - A.y) * (B.y - A.y)) / len2;
+      if (t < 0.2 || t > 0.8) continue;
+      const d = distToSegment(p, A, B);
+      if (d < bestBD) { bestBD = d; bestBond = { type: 'bond', id: b.id }; }
+    }
+    if (bestBond) return bestBond;
+  }
   let best = null, bestD = 10;
   for (const a of mol.atoms) {
     const d = dist(a, p);
@@ -453,6 +467,22 @@ function render() {
       }
     }
   }
+  // 選択範囲の枠と回転ハンドル
+  rotateHandle = null;
+  const selIds = selectedAtomIds();
+  if (tool.kind === 'select' && selIds.size >= 2 && (!drag || drag.mode === 'rotate')) {
+    const pts = [...selIds].map(atomById).filter(Boolean);
+    const x0 = Math.min(...pts.map(a => a.x)) - 14, x1 = Math.max(...pts.map(a => a.x)) + 14;
+    const y0 = Math.min(...pts.map(a => a.y)) - 14, y1 = Math.max(...pts.map(a => a.y)) + 14;
+    el('rect', { class: 'sel-box', x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, under);
+    const hx = (x0 + x1) / 2, hy = y0 - 26;
+    el('line', { class: 'sel-box', x1: hx, y1: y0, x2: hx, y2: hy + 7 }, svg);
+    const h = el('g', { class: 'rotate-handle' }, svg);
+    el('circle', { cx: hx, cy: hy, r: 8 }, h);
+    el('text', { x: hx, y: hy + 4, 'text-anchor': 'middle', class: 'rotate-arrow' }, h).textContent = '↻';
+    rotateHandle = { x: hx, y: hy };
+  }
+
   if (hover && !drag) {
     if (hover.type === 'atom') {
       const a = atomById(hover.id);
@@ -461,7 +491,10 @@ function render() {
       const b = bondById(hover.id);
       if (b) {
         const A = atomById(b.a), B = atomById(b.b);
-        el('line', { class: 'hover-bond', x1: A.x, y1: A.y, x2: B.x, y2: B.y, 'stroke-width': 8 }, under);
+        el('line', {
+          class: tool.kind === 'ring' ? 'hover-bond strong' : 'hover-bond',
+          x1: A.x, y1: A.y, x2: B.x, y2: B.y, 'stroke-width': tool.kind === 'ring' ? 10 : 8,
+        }, under);
       }
     }
   }
@@ -484,6 +517,10 @@ function render() {
   if (drag && drag.preview) {
     const { from, to } = drag.preview;
     el('line', { class: 'preview', x1: from.x, y1: from.y, x2: to.x, y2: to.y }, svg);
+  }
+  if (drag && drag.mode === 'rotate' && drag.angleDeg !== undefined) {
+    const t = el('text', { class: 'angle-label', x: drag.last.x + 14, y: drag.last.y - 10 }, svg);
+    t.textContent = `${Math.round(drag.angleDeg)}°`;
   }
   if (drag && drag.rubber) {
     const r = drag.rubber;
@@ -509,6 +546,21 @@ svg.addEventListener('pointerdown', evt => {
   const p = svgPoint(evt);
   const hit = hitTest(p);
   drag = { start: p, hit, moved: false, before: snapshot() };
+
+  if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= 10) {
+    const ids = [...selectedAtomIds()];
+    const pts = ids.map(atomById);
+    drag.mode = 'rotate';
+    drag.center = {
+      x: pts.reduce((s, a) => s + a.x, 0) / pts.length,
+      y: pts.reduce((s, a) => s + a.y, 0) / pts.length,
+    };
+    drag.startAngle = angleOf(drag.center, p);
+    drag.orig = pts.map(a => ({ id: a.id, x: a.x, y: a.y }));
+    drag.last = p;
+    render();
+    return;
+  }
 
   if (tool.kind === 'select') {
     if (hit) {
@@ -542,6 +594,27 @@ svg.addEventListener('pointermove', evt => {
   }
   if (dist(p, drag.start) > 4) drag.moved = true;
 
+  if (drag.mode === 'rotate') {
+    let a = angleOf(drag.center, p) - drag.startAngle;
+    // Shiftを押していなければ15°刻み
+    if (!evt.shiftKey) a = snapAngle(a);
+    const c = Math.cos(a), s = Math.sin(a);
+    for (const o of drag.orig) {
+      const atom = atomById(o.id);
+      const dx = o.x - drag.center.x, dy = o.y - drag.center.y;
+      atom.x = drag.center.x + dx * c - dy * s;
+      atom.y = drag.center.y + dx * s + dy * c;
+    }
+    let d = ((a * 180) / Math.PI) % 360;
+    if (d > 180) d -= 360;
+    if (d <= -180) d += 360;
+    drag.angleDeg = d;
+    drag.last = p;
+    drag.didMove = a !== 0;
+    render();
+    return;
+  }
+
   if (drag.mode === 'move' && drag.moved) {
     const dx = p.x - drag.last.x, dy = p.y - drag.last.y;
     drag.last = p;
@@ -567,7 +640,7 @@ svg.addEventListener('pointerup', evt => {
   const d = drag;
   drag = null;
 
-  if (d.mode === 'move') {
+  if (d.mode === 'move' || d.mode === 'rotate') {
     if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
     else render();
     return;
@@ -667,6 +740,26 @@ function selectedAtomIds() {
   return ids;
 }
 
+// ダブルクリック: つながっている分子全体を選択（選択ツール時）
+svg.addEventListener('dblclick', evt => {
+  if (tool.kind !== 'select') return;
+  const hit = hitTest(svgPoint(evt));
+  if (!hit) return;
+  const start = hit.type === 'atom' ? hit.id : bondById(hit.id).a;
+  const seen = new Set([start]);
+  const queue = [start];
+  while (queue.length) {
+    const id = queue.shift();
+    for (const b of bondsOf(id)) {
+      const o = otherEnd(b, id);
+      if (!seen.has(o)) { seen.add(o); queue.push(o); }
+    }
+  }
+  selection = new Set([...seen].map(id => 'a' + id));
+  for (const b of mol.bonds) if (seen.has(b.a)) selection.add('b' + b.id);
+  render();
+});
+
 svg.addEventListener('pointerleave', () => {
   pointer = null;
   if (!drag) { hover = null; render(); }
@@ -741,11 +834,11 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
-  select: 'クリックで選択、ドラッグで移動、空白をドラッグで範囲選択。Shiftで追加選択。Deleteで削除。',
+  select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルをドラッグで回転（15°刻み、Shiftで自由）。Deleteで削除。',
   erase: '原子または結合をクリックで削除。',
   bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
-  ring: '空白をクリックで環を置く。結合をクリックで縮環、原子をクリックでその原子から環をつなげる。',
+  ring: '空白をクリックで環を置く。辺に重ねて青くなったらクリックで縮環。原子をクリックでその原子から環をつなげる。',
 };
 
 function setTool(t) {
