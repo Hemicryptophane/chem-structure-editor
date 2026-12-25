@@ -394,6 +394,20 @@ function placeChain(from, fromAtom, pts) {
 }
 
 // =========================================================
+// 正二十面体（カルボラン・ボラン骨格など）。頂点を上にして少し傾けて見た投影図（12 頂点・30 辺）
+// =========================================================
+const ICOSA_V = [[0,-0.8818],[0.846,-0.361],[0.1769,-0.0826],[-0.7367,-0.235],[-0.6322,-0.6076],[0.346,-0.6855],[0.6322,0.6076],[-0.346,0.6855],[-0.846,0.361],[-0.1769,0.0826],[0.7367,0.235],[0,0.8818]];
+const ICOSA_E = [[0,1],[1,2],[1,6],[2,6],[6,7],[6,11],[0,2],[2,3],[2,7],[3,7],[7,8],[7,11],[0,3],[3,4],[3,8],[4,8],[8,9],[8,11],[0,4],[4,5],[4,9],[5,9],[9,10],[9,11],[0,5],[5,1],[5,10],[1,10],[10,6],[10,11]];
+function icosaPoints(c) {
+  const k = style.bondLength * 1.8;
+  return ICOSA_V.map(([x, y]) => ({ x: c.x + x * k, y: c.y + y * k }));
+}
+function placeIcosahedron(c) {
+  const ids = icosaPoints(c).map(q => addAtom(q.x, q.y, tool.icosaEl || 'C').id);
+  for (const [i, j] of ICOSA_E) addBond(ids[i], ids[j], 1);
+}
+
+// =========================================================
 // 環テンプレート
 // =========================================================
 
@@ -1052,6 +1066,10 @@ function render() {
     const ring = ringAt(pointer);
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
+  if (tool.kind === 'icosa' && pointer && !drag) {
+    const pts = icosaPoints(pointer);
+    for (const [i, j] of ICOSA_E) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
+  }
   if (drag && drag.chainPreview) {
     const cp = drag.chainPreview;
     el('polyline', { class: 'preview', points: [cp.from, ...cp.pts].map(q => `${q.x},${q.y}`).join(' '), fill: 'none' }, root);
@@ -1188,7 +1206,7 @@ svg.addEventListener('pointermove', evt => {
   if (!drag) {
     const h = hitTest(p);
     pointer = p;
-    if (tool.kind === 'ring' || tool.kind === 'fill' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
+    if (tool.kind === 'ring' || tool.kind === 'fill' || tool.kind === 'icosa' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
     return;
   }
   if (dist(p, drag.start) > u(4)) drag.moved = true;
@@ -1296,6 +1314,13 @@ svg.addEventListener('pointerup', evt => {
       hover = null;
       changed();
     }
+    return;
+  }
+
+  if (tool.kind === 'icosa') {
+    commit();
+    placeIcosahedron(p);
+    changed();
     return;
   }
 
@@ -1632,6 +1657,7 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
+  icosa: 'クリックした位置に正二十面体（12 頂点）を置く。頂点を B などに変えるには、原子に重ねて元素ボタンを押すか、テキストツールで原子をクリック。',
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
@@ -1659,6 +1685,7 @@ function setTool(t) {
       (tt === 'shape' && tool.kind === 'shape') ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
+      (tt === 'icosa' && tool.kind === 'icosa') ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
         (btn.dataset.stereo || null) === (tool.stereo || null)) ||
