@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使い方 - 化学構造エディタ</title>
+<style>
+  body { font: 15px/1.75 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1d2330; background: #f6f7f9; margin: 0; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .lead { color: #5b6475; margin: 0 0 24px; }
+  nav { background: #fff; border: 1px solid #e0e4eb; border-radius: 10px; padding: 12px 18px; margin-bottom: 28px; }
+  nav a { margin-right: 14px; white-space: nowrap; color: #1f5fbf; text-decoration: none; }
+  section { background: #fff; border: 1px solid #e0e4eb; border-radius: 10px; padding: 6px 22px 14px; margin-bottom: 18px; }
+  h2 { font-size: 19px; border-bottom: 2px solid #e4ecfb; padding-bottom: 4px; }
+  h3 { font-size: 16px; margin: 18px 0 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #eef0f4; }
+  th { width: 30%; color: #3a4252; font-weight: 600; }
+  kbd { font: 12px ui-monospace, Menlo, monospace; background: #f0f2f6; border: 1px solid #d6dae2; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+  .tip { background: #fff8e6; border-left: 4px solid #f2a900; padding: 8px 12px; border-radius: 4px; margin: 10px 0; }
+  a.back { display: inline-block; margin-bottom: 16px; color: #1f5fbf; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">← エディタに戻る</a>
+  <h1>化学構造エディタの使い方</h1>
+  <p class="lead">論文やスライド用の構造式を描くためのブラウザアプリです。描いた図は自動でブラウザに保存されます。</p>
+
+  <nav>
+    <a href="#basic">基本</a><a href="#bond">結合</a><a href="#ring">環・鎖</a><a href="#atom">原子・電荷</a>
+    <a href="#arrow">矢印・文字</a><a href="#edit">選択と編集</a><a href="#decor">色・丸・塗り</a>
+    <a href="#file">開く・ダウンロード</a><a href="#mw">分子量</a><a href="#keys">ショートカット</a>
+  </nav>
+
+  <section id="basic">
+    <h2>基本</h2>
+    <ul>
+      <li>ツールバーでツールを選び、白い描画エリアをクリックまたはドラッグして描きます。</li>
+      <li>画面下の灰色の行に、選んでいるツールの使い方が出ます。</li>
+      <li>左上の「元に戻す」「進む」で操作を取り消し・やり直しできます（<kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd>）。「全消去」も元に戻せます。</li>
+      <li>「− 200% ＋」で表示の拡大・縮小。結合の長さや線の太さは ACS Document 1996 形式（結合 14.4 pt、線 0.6 pt、Arial 10 pt）です。</li>
+    </ul>
+    <div class="tip">ボタンの見た目がおかしいときや、新しい機能が出てこないときは <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> で再読み込みしてください。</div>
+  </section>
+
+  <section id="bond">
+    <h2>結合</h2>
+    <table>
+      <tr><th>単結合・二重結合・三重結合</th><td>空白をクリックで結合を置く。原子からクリックで結合を伸ばす（自動でジグザグ）。ドラッグで向きを指定（15°刻み）。</td></tr>
+      <tr><th>結合をクリック（単結合ツール）</th><td>単結合 → 二重結合 → 二重線の位置を反対側 → 中央 → 単結合 と切り替わります。縮環部の二重結合も、どちらの環の内側に線を入れるか選べます。</td></tr>
+      <tr><th>立体結合</th><td>くさび、破線くさび、白抜きくさび、太線、破線。同じツールでもう一度クリックすると向きが反転します。</td></tr>
+    </table>
+  </section>
+
+  <section id="ring">
+    <h2>環・鎖・正二十面体</h2>
+    <table>
+      <tr><th>環（ベンゼン、3〜9員環）</th><td>空白をクリックで置く。既存の辺に重ねて青くなったらクリックで縮環。原子をクリックするとその原子につなげます。</td></tr>
+      <tr><th>アルキル鎖（ジグザグに n）</th><td>ドラッグした長さだけ鎖を描きます。マウスの横の数字が結合の数。原子からドラッグでつなげて伸ばす。<kbd>Shift</kbd> で角度自由。クリックだけなら3本。</td></tr>
+      <tr><th>正二十面体（⑳、B、黒丸）</th><td>クリックした場所に置きます。⑳ は頂点の記号なし、B は頂点がすべて B（記号が重ならないよう大きめ）、黒丸は頂点が ● です。</td></tr>
+    </table>
+  </section>
+
+  <section id="atom">
+    <h2>原子・電荷</h2>
+    <table>
+      <tr><th>元素ボタン（C B H N O S P F Cl Br I）</th><td>原子をクリックでその元素に変更。空白をクリックで原子を置く。H の数は自動で付きます（OH、NH<sub>2</sub> など）。</td></tr>
+      <tr><th>テキストツールで原子をクリック</th><td>原子記号を直接入力できます。「OH」「NH2」「OMe」「CO2Et」「Ph」など。略号は結合の向きに合わせて「MeO」のように反転します。</td></tr>
+      <tr><th>キーで変更</th><td>原子にマウスを重ねて <kbd>c</kbd> <kbd>h</kbd> <kbd>n</kbd> <kbd>o</kbd> <kbd>s</kbd> <kbd>p</kbd> <kbd>f</kbd> <kbd>i</kbd>、<kbd>l</kbd>=Cl、<kbd>b</kbd>=Br。</td></tr>
+      <tr><th>電荷 ⊕ ⊖</th><td>原子をクリックで +1 / −1。原子に重ねて <kbd>+</kbd> <kbd>-</kbd> でも変えられます。</td></tr>
+    </table>
+  </section>
+
+  <section id="arrow">
+    <h2>矢印・文字・括弧</h2>
+    <table>
+      <tr><th>矢印（反応、平衡、逆合成）</th><td>ドラッグで描きます（ACS 形式）。クリックだけなら標準の長さ。</td></tr>
+      <tr><th>テキスト（T）</th><td>空白をクリックして入力。上のバーで「上付き」「下付き」（<kbd>⌘⇧=</kbd> / <kbd>⌘=</kbd>、標準は <kbd>⌘0</kbd>）。<kbd>Enter</kbd> で改行、<kbd>Esc</kbd> か外をクリックで確定。テキストをクリックで再編集。</td></tr>
+      <tr><th>文字の大きさ</th><td>ツールバーの「文字 [10] pt」、または入力中のバーの「A− / A＋」。テキストを選んで数字を変えるとそのテキストが変わります。</td></tr>
+      <tr><th>ポリマー括弧 [ ]n</th><td>ドラッグで範囲を指定。右下に n が自動で付きます（n はテキストとして編集可）。</td></tr>
+    </table>
+  </section>
+
+  <section id="edit">
+    <h2>選択と編集</h2>
+    <table>
+      <tr><th>選択</th><td>クリック、<kbd>Shift</kbd>+クリックで追加、ドラッグで範囲選択、ダブルクリックで分子全体、<kbd>⌘A</kbd> ですべて。</td></tr>
+      <tr><th>移動・回転・拡大縮小</th><td>選んだものをドラッグで移動。上の丸いハンドルで回転（15°刻み、<kbd>Shift</kbd> で自由）。右下の四角で拡大・縮小。</td></tr>
+      <tr><th>整列</th><td>2つ以上選んで、整列ボタン（左・左右中央・右／上・上下中央・下）。</td></tr>
+      <tr><th>前面へ・背面へ</th><td>丸・塗り・結合の前後を変えます。前面にした結合は、交差する奥の線を途切れさせます。</td></tr>
+      <tr><th>消去</th><td>消去ツールでクリック、または選んで <kbd>Delete</kbd>。</td></tr>
+    </table>
+  </section>
+
+  <section id="decor">
+    <h2>色・丸・塗りつぶし</h2>
+    <table>
+      <tr><th>色</th><td>ものを選んで色ボタン（黒・赤・青・緑・黄・灰、右端の四角で好きな色）。</td></tr>
+      <tr><th>丸 ●</th><td>ドラッグで大きさを指定（クリックだけなら標準）。最初は構造式の背面に入ります。</td></tr>
+      <tr><th>環の塗りつぶし ⬢</th><td>色と装飾を選んでから環の内側をクリック。同じ設定でもう一度クリックすると消えます。</td></tr>
+      <tr><th>装飾（なし・影・光彩・つや）</th><td>塗りつぶしと丸に使えます。選んでからボタンを押すと後から変更できます。</td></tr>
+    </table>
+  </section>
+
+  <section id="file">
+    <h2>開く・ダウンロード</h2>
+    <table>
+      <tr><th>開く</th><td>ChemDraw ファイル（.cdx / .cdxml）を開きます。描画エリアへドラッグ＆ドロップでも開けます。「元に戻す」で開く前の図に戻ります。</td></tr>
+      <tr><th>ダウンロード ▾</th><td>
+        PNG（背景透明）／JPEG／TIFF（論文投稿向け）／PDF・SVG（Illustrator で線や文字を編集できるベクター）／ChemDraw (.cdx)。<br>
+        画像の解像度はメニュー下で 300・600・1200 dpi から選べます。大きさは実寸（pt）どおりです。<br>
+        PDF では影・光彩は入らず、つやは単色に近くなります。.cdx はショートカット <kbd>⌘S</kbd> でも保存できます。
+      </td></tr>
+    </table>
+  </section>
+
+  <section id="mw">
+    <h2>分子式・分子量</h2>
+    <p>描画エリア左下に、分子式・分子量・精密質量を小数点以下4桁で表示します。構造を選ぶと選んだ部分だけ、何も選ばなければ図全体の値です。OMe や Ph などの略号も計算に入ります。</p>
+  </section>
+
+  <section id="keys">
+    <h2>ショートカット一覧</h2>
+    <table>
+      <tr><th><kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd></th><td>元に戻す / 進む</td></tr>
+      <tr><th><kbd>⌘A</kbd></th><td>すべて選択</td></tr>
+      <tr><th><kbd>Delete</kbd></th><td>選んだものを消す</td></tr>
+      <tr><th><kbd>⌘S</kbd></th><td>ChemDraw (.cdx) で保存</td></tr>
+      <tr><th><kbd>v</kbd> <kbd>e</kbd> <kbd>t</kbd></th><td>選択 / 消去 / テキスト ツール</td></tr>
+      <tr><th><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></th><td>単結合 / 二重結合 / 三重結合 ツール（結合に重ねて押すとその結合を変更）</td></tr>
+      <tr><th><kbd>Esc</kbd></th><td>選択を解除・入力をやめる</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>
