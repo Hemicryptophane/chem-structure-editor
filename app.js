@@ -25,10 +25,11 @@ const undoStack = [];
 const redoStack = [];
 
 // ---------- 操作の状態 ----------
-let tool = { kind: 'bond', order: 1, el: 'C' };
+let tool = { kind: 'bond', order: 1, el: 'C', size: 6, aromatic: true };
 let hover = null;            // { type: 'atom'|'bond', id }
 let drag = null;             // ドラッグ中の情報
 let selection = new Set();   // 'a12' / 'b5' のような文字列
+let pointer = null;          // マウスの現在位置（環のプレビュー用）
 
 const svg = document.getElementById('canvas');
 const NS = 'http://www.w3.org/2000/svg';
@@ -188,6 +189,102 @@ function autoDirection(atom, order) {
 function snapAngle(a) {
   const step = deg(15);
   return Math.round(a / step) * step;
+}
+
+// =========================================================
+// 環テンプレート
+// =========================================================
+
+// 環の頂点の位置を計算する。hit はクリックした原子/結合（なければ空白）
+function ringVertices(size, hit, p) {
+  const L = style.bondLength;
+  const R = L / (2 * Math.sin(Math.PI / size));      // 外接円の半径
+  const apothem = L / (2 * Math.tan(Math.PI / size)); // 中心から辺までの距離
+  const step = (2 * Math.PI) / size;
+  const around = (c, start, s) =>
+    Array.from({ length: size }, (_, i) => ({
+      x: c.x + Math.cos(start + s * i) * R,
+      y: c.y + Math.sin(start + s * i) * R,
+    }));
+
+  if (hit && hit.type === 'bond') {
+    // 結合を共有して縮環する（原子の少ない側に置く）
+    const bond = bondById(hit.id);
+    const A = atomById(bond.a), B = atomById(bond.b);
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+    const len = dist(A, B) || 1;
+    const nx = -(B.y - A.y) / len, ny = (B.x - A.x) / len;
+    let side = 0;
+    for (const a of mol.atoms) {
+      if (a.id === A.id || a.id === B.id) continue;
+      const s = (a.x - mx) * nx + (a.y - my) * ny;
+      if (dist(a, { x: mx, y: my }) < L * 3) side += Math.sign(s);
+    }
+    // マウスがある側を優先（原子の数が同じとき）
+    let dir = side > 0 ? -1 : side < 0 ? 1 : 0;
+    if (dir === 0) dir = ((p.x - mx) * nx + (p.y - my) * ny) >= 0 ? 1 : -1;
+    const c = { x: mx + nx * apothem * dir, y: my + ny * apothem * dir };
+    const startA = angleOf(c, A);
+    const s = Math.cos(startA + step) * R + c.x - B.x;
+    const s2 = Math.sin(startA + step) * R + c.y - B.y;
+    const sign = Math.hypot(s, s2) < L * 0.1 ? 1 : -1;
+    return { verts: around(c, startA, sign * step), shared: [A.id, B.id] };
+  }
+
+  if (hit && hit.type === 'atom') {
+    // 原子に環をつなげる（スピロ）。既存の結合から離れる向きへ
+    const A = atomById(hit.id);
+    const d = bondsOf(A.id).length ? autoDirection(A, 1) : deg(-90);
+    const c = { x: A.x + Math.cos(d) * R, y: A.y + Math.sin(d) * R };
+    return { verts: around(c, d + Math.PI, step), shared: [A.id] };
+  }
+
+  // 空白: クリックした位置を中心に置く（頂点が上）
+  return { verts: around(p, deg(-90), step), shared: [] };
+}
+
+function placeRing(size, aromatic, hit, p) {
+  const { verts } = ringVertices(size, hit, p);
+  const merge = style.bondLength * 0.3;
+  // 既存の原子と重なる頂点は、その原子を使う
+  const ids = verts.map(v => {
+    let best = null, bestD = merge;
+    for (const a of mol.atoms) {
+      const d = dist(a, v);
+      if (d < bestD) { bestD = d; best = a; }
+    }
+    return (best || addAtom(v.x, v.y, 'C')).id;
+  });
+  const ringBonds = [];
+  for (let i = 0; i < size; i++) {
+    const a = ids[i], b = ids[(i + 1) % size];
+    ringBonds.push(findBond(a, b) || addBond(a, b, 1));
+  }
+  if (aromatic) setAlternatingDoubleBonds(ringBonds);
+}
+
+// ベンゼン環の二重結合を交互に入れる。既存の二重結合と矛盾しない並びを選ぶ
+function setAlternatingDoubleBonds(ringBonds) {
+  const freeValence = id => {
+    const atom = atomById(id);
+    return (VALENCE[atom.el] ?? 4) - bondsOf(id).reduce((s, b) => s + b.order, 0);
+  };
+  let bestOffset = 0, bestScore = -Infinity;
+  for (const offset of [0, 1]) {
+    let score = 0;
+    ringBonds.forEach((b, i) => {
+      if ((i + offset) % 2 !== 0) return;
+      if (b.order >= 2) score += 2;                                   // すでに二重結合
+      else if (freeValence(b.a) >= 1 && freeValence(b.b) >= 1) score += 1;
+      else score -= 5;                                                // 原子価オーバー
+    });
+    if (score > bestScore) { bestScore = score; bestOffset = offset; }
+  }
+  ringBonds.forEach((b, i) => {
+    if ((i + bestOffset) % 2 === 0 && b.order === 1 && freeValence(b.a) >= 1 && freeValence(b.b) >= 1) {
+      b.order = 2;
+    }
+  });
 }
 
 // =========================================================
@@ -377,6 +474,12 @@ function render() {
   const atomsG = el('g', {}, svg);
   for (const a of mol.atoms) if (isLabeled(a)) drawAtomLabel(atomsG, a);
 
+  // 環ツールのプレビュー（薄い点線の環）
+  if (tool.kind === 'ring' && pointer && !drag) {
+    const { verts } = ringVertices(tool.size, hover, pointer);
+    el('polygon', { class: 'preview', points: verts.map(v => `${v.x},${v.y}`).join(' '), fill: 'none' }, svg);
+  }
+
   // ドラッグ中のプレビュー
   if (drag && drag.preview) {
     const { from, to } = drag.preview;
@@ -433,7 +536,8 @@ svg.addEventListener('pointermove', evt => {
   const p = svgPoint(evt);
   if (!drag) {
     const h = hitTest(p);
-    if (JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
+    pointer = p;
+    if (tool.kind === 'ring' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
     return;
   }
   if (dist(p, drag.start) > 4) drag.moved = true;
@@ -489,6 +593,14 @@ svg.addEventListener('pointerup', evt => {
       hover = null;
       changed();
     }
+    return;
+  }
+
+  if (tool.kind === 'ring') {
+    commit();
+    placeRing(tool.size, tool.aromatic, d.hit, p);
+    hover = hitTest(p);
+    changed();
     return;
   }
 
@@ -556,7 +668,8 @@ function selectedAtomIds() {
 }
 
 svg.addEventListener('pointerleave', () => {
-  if (!drag && hover) { hover = null; render(); }
+  pointer = null;
+  if (!drag) { hover = null; render(); }
 });
 
 // =========================================================
@@ -632,6 +745,7 @@ const HINTS = {
   erase: '原子または結合をクリックで削除。',
   bond: 'クリックで結合を追加、ドラッグで向きを指定。結合をクリックで次数を変更。原子に重ねて N, O などのキーで元素を変更。',
   atom: '原子をクリックで元素を変更、空白をクリックで原子を置く。',
+  ring: '空白をクリックで環を置く。結合をクリックで縮環、原子をクリックでその原子から環をつなげる。',
 };
 
 function setTool(t) {
@@ -642,7 +756,9 @@ function setTool(t) {
       (tt === 'select' && tool.kind === 'select') ||
       (tt === 'erase' && tool.kind === 'erase') ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order) ||
-      (tt === 'atom' && tool.kind === 'atom' && btn.dataset.el === tool.el);
+      (tt === 'atom' && tool.kind === 'atom' && btn.dataset.el === tool.el) ||
+      (tt === 'ring' && tool.kind === 'ring' && +btn.dataset.size === tool.size &&
+        (btn.dataset.aromatic === '1') === tool.aromatic);
     btn.classList.toggle('active', active);
   }
   document.getElementById('hint').textContent = HINTS[tool.kind];
@@ -654,6 +770,7 @@ for (const btn of document.querySelectorAll('[data-tool]')) {
     const tt = btn.dataset.tool;
     if (tt.startsWith('bond')) setTool({ kind: 'bond', order: +tt.slice(4) });
     else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
+    else if (tt === 'ring') setTool({ kind: 'ring', size: +btn.dataset.size, aromatic: btn.dataset.aromatic === '1' });
     else setTool({ kind: tt });
   });
 }
