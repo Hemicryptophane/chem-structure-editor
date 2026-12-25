@@ -412,19 +412,21 @@ const ICOSA = (() => {
   const P = V.map(([x, y, z]) => ({ x, y: -z * Math.cos(tilt) + y * Math.sin(tilt), depth: y * Math.cos(tilt) + z * Math.sin(tilt) }));
   return { P, E };
 })();
-function icosaPoints(c) {
-  const k = style.bondLength * 3;
+function icosaPoints(c, variant) {
+  // 辺の長さ（立体での長さ）を結合の長さにそろえる＝ベンゼンなどと同じ縮尺。
+  // 頂点が B のものだけは、記号が重ならないように大きめにする
+  const k = style.bondLength * (variant === 'B' ? 2.4 : 1);
   return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
-function placeIcosahedron(c) {
-  const pts = icosaPoints(c);
-  const ids = pts.map(q => addAtom(q.x, q.y, tool.icosaEl || 'C').id);
-  for (const [i, j] of ICOSA.E) {
-    const b = addBond(ids[i], ids[j], 1);
-    const d = (pts[i].depth + pts[j].depth) / 2;
-    if (d > 0.25) { b.stereo = 'bold'; b.depth = 1; }            // 手前の辺
-    else if (d < -0.25) { b.color = '#a0a0a0'; b.depth = -1; }   // 奥の辺
-  }
+// variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
+function placeIcosahedron(c, variant) {
+  const pts = icosaPoints(c, variant);
+  const ids = pts.map(q => {
+    const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
+    if (variant === 'dot') a.dot = true;
+    return a.id;
+  });
+  for (const [i, j] of ICOSA.E) addBond(ids[i], ids[j], 1);
 }
 
 // =========================================================
@@ -1062,6 +1064,10 @@ function render() {
   // 原子記号
   const atomsG = el('g', {}, root);
   for (const a of mol.atoms) {
+    if (a.dot && !isLabeled(a)) {
+      // 頂点の黒丸
+      el('circle', { class: 'atom-dot', cx: a.x, cy: a.y, r: style.bondLength * 0.11, ...(validColor(a.color) ? { style: `fill:${a.color}` } : {}) }, atomsG);
+    }
     const label = isLabeled(a) ? drawAtomLabel(atomsG, a) : null;
     if (a.charge) drawCharge(atomsG, a, label);
   }
@@ -1101,7 +1107,7 @@ function render() {
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
   if (tool.kind === 'icosa' && pointer && !drag) {
-    const pts = icosaPoints(pointer);
+    const pts = icosaPoints(pointer, tool.variant);
     for (const [i, j] of ICOSA.E) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
   if (drag && drag.chainPreview) {
@@ -1353,7 +1359,7 @@ svg.addEventListener('pointerup', evt => {
 
   if (tool.kind === 'icosa') {
     commit();
-    placeIcosahedron(p);
+    placeIcosahedron(p, tool.variant || 'plain');
     changed();
     return;
   }
@@ -1719,7 +1725,7 @@ function setTool(t) {
       (tt === 'shape' && tool.kind === 'shape') ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
-      (tt === 'icosa' && tool.kind === 'icosa') ||
+      (tt === 'icosa' && tool.kind === 'icosa' && (btn.dataset.variant || 'plain') === (tool.variant || 'plain')) ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
         (btn.dataset.stereo || null) === (tool.stereo || null)) ||
@@ -1739,6 +1745,7 @@ for (const btn of document.querySelectorAll('[data-tool]')) {
     else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
     else if (tt === 'arrow') setTool({ kind: 'arrow', arrow: btn.dataset.arrow });
     else if (tt === 'charge') setTool({ kind: 'charge', delta: +btn.dataset.delta });
+    else if (tt === 'icosa') setTool({ kind: 'icosa', variant: btn.dataset.variant || 'plain' });
     else if (tt === 'ring') setTool({ kind: 'ring', size: +btn.dataset.size, aromatic: btn.dataset.aromatic === '1' });
     else setTool({ kind: tt });
   });

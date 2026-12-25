@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>化学構造エディタ</title>
   <meta name="claude:search" content="ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -33,7 +33,9 @@
       <button data-tool="ring" data-size="6" data-aromatic="1" title="ベンゼン環"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2 20.7,7 20.7,17 12,22 3.3,17 3.3,7"/><line x1="12" y1="5.5" x2="17.8" y2="8.8"/><line x1="17.8" y1="15.2" x2="12" y2="18.5"/><line x1="6.2" y1="15.2" x2="6.2" y2="8.8"/></svg></button>
       <button data-tool="ring" data-size="6" title="6員環（シクロヘキサン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2 20.7,7 20.7,17 12,22 3.3,17 3.3,7"/></svg></button>
       <button data-tool="ring" data-size="5" title="5員環（シクロペンタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12,2.5 21.5,9.4 17.9,20.6 6.1,20.6 2.5,9.4"/></svg></button>
-      <button data-tool="icosa" title="正二十面体（カルボランなどのかご形骨格）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9.5" stroke-width="1.5"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="currentColor" stroke="none">20</text></svg></button>
+      <button data-tool="icosa" data-variant="plain" title="正二十面体（頂点の記号なし）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9.5" stroke-width="1.5"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="currentColor" stroke="none">20</text></svg></button>
+      <button data-tool="icosa" data-variant="B" title="正二十面体（頂点が B：B12 クラスター）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9.5" stroke-width="1.5"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="currentColor" stroke="none">B</text></svg></button>
+      <button data-tool="icosa" data-variant="dot" title="正二十面体（頂点が黒丸）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9.5" stroke-width="1.5"/><circle cx="12.0" cy="2.5" r="2" fill="currentColor" stroke="none"/><circle cx="20.2" cy="7.3" r="2" fill="currentColor" stroke="none"/><circle cx="20.2" cy="16.8" r="2" fill="currentColor" stroke="none"/><circle cx="12.0" cy="21.5" r="2" fill="currentColor" stroke="none"/><circle cx="3.8" cy="16.8" r="2" fill="currentColor" stroke="none"/><circle cx="3.8" cy="7.2" r="2" fill="currentColor" stroke="none"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="currentColor" stroke="none">20</text></svg></button>
       <button data-tool="ring" data-size="3" title="3員環（シクロプロパン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="21.5,12.0 7.3,20.2 7.2,3.8"/></svg></button>
       <button data-tool="ring" data-size="4" title="4員環（シクロブタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="18.7,5.3 18.7,18.7 5.3,18.7 5.3,5.3"/></svg></button>
       <button data-tool="ring" data-size="7" title="7員環（シクロヘプタン）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12.0,2.5 19.4,6.1 21.3,14.1 16.1,20.6 7.9,20.6 2.7,14.1 4.6,6.1"/></svg></button>
@@ -142,10 +144,10 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=27"></script>
-  <script src="cdx-export.js?v=27"></script>
-  <script src="formula.js?v=27"></script>
-  <script src="export.js?v=27"></script>
-  <script src="app.js?v=27"></script>
+  <script src="cdx-import.js?v=28"></script>
+  <script src="cdx-export.js?v=28"></script>
+  <script src="formula.js?v=28"></script>
+  <script src="export.js?v=28"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

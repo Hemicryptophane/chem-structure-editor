@@ -200,3 +200,4 @@ main { position: relative; }
 .group.history button svg { width: 18px; height: 18px; }
 .group.history button:disabled { opacity: .35; }
 #canvas .bond line.bond-halo { stroke: #fff; stroke-linecap: butt; }
+#canvas .atom-dot { fill: currentColor; stroke: none; }
