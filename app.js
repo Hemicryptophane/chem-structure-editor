@@ -2108,7 +2108,7 @@ textEditor.addEventListener('blur', () => {
 function applyColor(color) {
   if (!validColor(color)) return;
   tool.color = color;
-  for (const sw of document.querySelectorAll('.swatch')) sw.classList.toggle('active', sw.dataset.color.toLowerCase() === color.toLowerCase());
+  for (const sw of document.querySelectorAll('.swatch[data-color]')) sw.classList.toggle('active', sw.dataset.color.toLowerCase() === color.toLowerCase());
   document.getElementById('color-input').value = color;
   if (!selection.size) return;
   commit();
@@ -2143,7 +2143,7 @@ function setLayer(layer) {
   changed();
 }
 
-for (const sw of document.querySelectorAll('.swatch')) {
+for (const sw of document.querySelectorAll('.swatch[data-color]')) {
   sw.style.background = sw.dataset.color;
   sw.addEventListener('click', () => applyColor(sw.dataset.color));
 }

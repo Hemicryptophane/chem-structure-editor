@@ -229,3 +229,7 @@ main { position: relative; }
 }
 .fly-menu[hidden] { display: none; }
 .tb-row .group[aria-label="原子"] button { min-width: 28px; padding: 0 5px; }
+.toolbar .swatch-fly .fly-face { padding: 0 !important; margin-right: 6px; }
+.toolbar .swatch-fly .fly-caret { right: -2px; bottom: 2px; }
+.swatch-fly .fly-menu { grid-template-columns: repeat(5, auto); top: 34px; }
+.fly-face.swatch.active { box-shadow: 0 0 0 2px #1747a6; }

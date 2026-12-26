@@ -19,9 +19,14 @@
     box.removeAttribute('title');
     for (const b of items) menu.appendChild(b);
     box.append(face, caret, menu);
-    let current = items[0];
+    let current = items.find(b => b.dataset.default) || items[0];
     const show = () => {
       face.innerHTML = current.innerHTML;
+      if (current.classList.contains('swatch')) {
+        // 色のまとめボタン: 表のボタンも今の色の丸にする
+        face.classList.add('swatch');
+        face.style.background = current.dataset.color;
+      }
       face.title = current.title + '（▾ でほかの種類）';
       face.classList.toggle('active', items.some(b => b.classList.contains('active')));
     };

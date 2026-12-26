@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Boron Draw</title>
   <meta name="claude:search" content="Boron Draw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=47">
+  <link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -102,12 +102,11 @@
       </span>
     </div>
     <div class="group" aria-label="色">
-      <button class="swatch active" data-color="#000000" title="黒"></button>
-      <button class="swatch" data-color="#d62728" title="赤"></button>
-      <button class="swatch" data-color="#1f5fbf" title="青"></button>
-      <button class="swatch" data-color="#2a9d3c" title="緑"></button>
-      <button class="swatch" data-color="#f2a900" title="黄"></button>
-      <button class="swatch" data-color="#8a8f99" title="グレー"></button>
+      <div class="flyout swatch-fly" title="黒・灰色（右下の ▾ で濃さを選ぶ）"><button class="swatch active" data-color="#000000" data-default="1" title="黒"></button><button class="swatch" data-color="#404040" title="濃い灰色"></button><button class="swatch" data-color="#8a8f99" title="灰色"></button><button class="swatch" data-color="#bfbfbf" title="薄い灰色"></button><button class="swatch" data-color="#e6e6e6" title="ごく薄い灰色"></button></div>
+      <div class="flyout swatch-fly" title="赤（右下の ▾ で濃さを選ぶ）"><button class="swatch" data-color="#801718" title="濃い赤"></button><button class="swatch" data-color="#d62728" data-default="1" title="赤"></button><button class="swatch" data-color="#e47373" title="やや薄い赤"></button><button class="swatch" data-color="#efa9a9" title="薄い赤"></button><button class="swatch" data-color="#f8d8d8" title="ごく薄い赤"></button></div>
+      <div class="flyout swatch-fly" title="青（右下の ▾ で濃さを選ぶ）"><button class="swatch" data-color="#133973" title="濃い青"></button><button class="swatch" data-color="#1f5fbf" data-default="1" title="青"></button><button class="swatch" data-color="#6d97d5" title="やや薄い青"></button><button class="swatch" data-color="#a5bfe5" title="薄い青"></button><button class="swatch" data-color="#d7e2f3" title="ごく薄い青"></button></div>
+      <div class="flyout swatch-fly" title="緑（右下の ▾ で濃さを選ぶ）"><button class="swatch" data-color="#195e24" title="濃い緑"></button><button class="swatch" data-color="#2a9d3c" data-default="1" title="緑"></button><button class="swatch" data-color="#75bf80" title="やや薄い緑"></button><button class="swatch" data-color="#aad8b1" title="薄い緑"></button><button class="swatch" data-color="#d9eddc" title="ごく薄い緑"></button></div>
+      <div class="flyout swatch-fly" title="黄（右下の ▾ で濃さを選ぶ）"><button class="swatch" data-color="#916500" title="濃い黄"></button><button class="swatch" data-color="#f2a900" data-default="1" title="黄"></button><button class="swatch" data-color="#f7c759" title="やや薄い黄"></button><button class="swatch" data-color="#fadd99" title="薄い黄"></button><button class="swatch" data-color="#fdf0d1" title="ごく薄い黄"></button></div>
       <input type="color" id="color-input" value="#000000" title="ほかの色を選ぶ">
     </div>
     <div class="group" aria-label="整列と重なり">
@@ -138,11 +137,11 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=47"></script>
-  <script src="cdx-export.js?v=47"></script>
-  <script src="formula.js?v=47"></script>
-  <script src="export.js?v=47"></script>
-  <script src="flyout.js?v=47"></script>
-  <script src="app.js?v=47"></script>
+  <script src="cdx-import.js?v=48"></script>
+  <script src="cdx-export.js?v=48"></script>
+  <script src="formula.js?v=48"></script>
+  <script src="export.js?v=48"></script>
+  <script src="flyout.js?v=48"></script>
+  <script src="app.js?v=48"></script>
 </body>
 </html>
