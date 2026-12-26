@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Boron Draw</title>
   <meta name="claude:search" content="Boron Draw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="stylesheet" href="style.css?v=49">
+  <link rel="stylesheet" href="style.css?v=50">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -94,7 +94,7 @@
     <div class="group" aria-label="丸と塗り">
       <div class="flyout" title="丸（右下の ▾ で種類を選ぶ）"><button data-tool="shape" title="丸（塗りつぶし円）"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button><button data-tool="shape" data-ball="1" title="つやのある玉（色を選んでからクリック、ドラッグで大きさ）"><svg viewBox="0 0 24 24" class="icosa-icon"><defs><radialGradient id="ballicon" cx="0.35" cy="0.32" r="0.75"><stop offset="0" stop-color="#fff"/><stop offset="0.45" stop-color="#ee8f8f"/><stop offset="1" stop-color="#ee8f8f"/></radialGradient></defs><circle cx="12" cy="12" r="7" fill="url(#ballicon)" stroke="#d87070" stroke-width="0.7"/></svg></button></div>
       <button data-tool="fill" title="環の塗りつぶし（環の内側をクリック）"><svg viewBox="0 0 24 24"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.5"/></svg></button>
-      <span class="fx-group" title="塗りつぶしと丸の装飾">
+      <span class="fx-group" title="塗りつぶしと丸の装飾（影・光彩・つやは同時にいくつでも選べる）">
         <button data-effect="none" class="active" title="装飾なし">なし</button>
         <button data-effect="shadow" title="影をつける">影</button>
         <button data-effect="glow" title="光彩（光り輝くようなぼかし）">光彩</button>
@@ -138,11 +138,11 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=49"></script>
-  <script src="cdx-export.js?v=49"></script>
-  <script src="formula.js?v=49"></script>
-  <script src="export.js?v=49"></script>
-  <script src="flyout.js?v=49"></script>
-  <script src="app.js?v=49"></script>
+  <script src="cdx-import.js?v=50"></script>
+  <script src="cdx-export.js?v=50"></script>
+  <script src="formula.js?v=50"></script>
+  <script src="export.js?v=50"></script>
+  <script src="flyout.js?v=50"></script>
+  <script src="app.js?v=50"></script>
 </body>
 </html>

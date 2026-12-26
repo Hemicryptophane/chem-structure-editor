@@ -98,7 +98,7 @@
     // 丸 → 楕円のグラフィック
     const shapeObj = sh => {
       let ovalType = sh.filled === false ? 1 : 1 | 4;
-      if (sh.effect === 'shadow') ovalType |= 0x20;
+      if ((sh.effect || '').split('+').includes('shadow')) ovalType |= 0x20;
       const c = sh.c;
       allPts.push({ x: c.x - sh.r, y: c.y - sh.r }, { x: c.x + sh.r, y: c.y + sh.r });
       return { tag: 0x8007, props: [

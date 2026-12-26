@@ -630,10 +630,24 @@ const EFFECTS = ['none', 'shadow', 'glow', 'shine'];
 function fillColor() {
   return tool.color.toLowerCase() === '#000000' ? '#cfd6e4' : tool.color;
 }
+// 装飾は 'shadow+glow+shine' のように + でつないで、いくつでも重ねられる
+function fxHas(obj, name) { return (obj.effect || '').split('+').includes(name); }
 function effectAttrs(obj) {
-  if (obj.effect === 'shadow') return { filter: 'url(#fx-shadow)' };
-  if (obj.effect === 'glow') return { filter: 'url(#fx-glow)' };
+  const sh = fxHas(obj, 'shadow'), gl = fxHas(obj, 'glow');
+  if (sh && gl) return { filter: 'url(#fx-both)' };
+  if (sh) return { filter: 'url(#fx-shadow)' };
+  if (gl) return { filter: 'url(#fx-glow)' };
   return {};
+}
+// つや: 左上から白く光るグラデーション。中心 (cx, cy)、大きさ r の図形に重ねる
+function shineFill(key, cx, cy, r) {
+  const gid = 'fx-shine-' + key;
+  const defs = svg.querySelector('defs');
+  const rg = el('radialGradient', { id: gid, gradientUnits: 'userSpaceOnUse', cx: cx - r * 0.3, cy: cy - r * 0.35, r }, defs);
+  el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': 0.9 }, rg);
+  el('stop', { offset: '0.45', 'stop-color': '#fff', 'stop-opacity': 0.25 }, rg);
+  el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': 0 }, rg);
+  return `url(#${gid})`;
 }
 // 影と光彩のフィルター。ぼかしの大きさは結合の長さに合わせる
 function drawEffectDefs() {
@@ -649,6 +663,13 @@ function drawEffectDefs() {
   el('feMergeNode', { in: 'b1' }, m);
   el('feMergeNode', { in: 'b2' }, m);
   el('feMergeNode', { in: 'SourceGraphic' }, m);
+  // 影と光彩を両方
+  const bo = el('filter', { id: 'fx-both', x: '-100%', y: '-100%', width: '300%', height: '300%' }, defs);
+  el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: L * 0.3, result: 'b1' }, bo);
+  el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: L * 0.1, result: 'b2' }, bo);
+  const m2 = el('feMerge', { result: 'g' }, bo);
+  for (const n of ['b1', 'b1', 'b2', 'SourceGraphic']) el('feMergeNode', { in: n }, m2);
+  el('feDropShadow', { in: 'g', dx: L * 0.12, dy: L * 0.16, stdDeviation: L * 0.12, 'flood-color': '#000', 'flood-opacity': 0.4 }, bo);
 }
 // 環の塗りつぶしを描く
 function drawFill(g, f) {
@@ -656,18 +677,11 @@ function drawFill(g, f) {
   const col = validColor(f.color) ? f.color : '#cfd6e4';
   const points = pts.map(a => `${a.x},${a.y}`).join(' ');
   el('polygon', { class: 'ring-fill', points, fill: col, ...effectAttrs(f) }, g);
-  if (f.effect === 'shine') {
-    // つや: 左上から白く光るグラデーションを重ねる
-    const gid = 'fx-shine-' + f.id;
-    const defs = svg.querySelector('defs');
+  if (fxHas(f, 'shine')) {
     const xs = pts.map(a => a.x), ys = pts.map(a => a.y);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const r = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.75;
-    const rg = el('radialGradient', { id: gid, gradientUnits: 'userSpaceOnUse', cx: cx - r * 0.3, cy: cy - r * 0.35, r }, defs);
-    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': 0.9 }, rg);
-    el('stop', { offset: '0.45', 'stop-color': '#fff', 'stop-opacity': 0.25 }, rg);
-    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': 0 }, rg);
-    el('polygon', { class: 'ring-fill', points, fill: `url(#${gid})` }, g);
+    el('polygon', { class: 'ring-fill', points, fill: shineFill('f' + f.id, cx, cy, r) }, g);
   }
 }
 
@@ -1187,7 +1201,8 @@ function render() {
     if (sh.ball) return el('circle', { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: ballFill(col), stroke: col, 'stroke-width': style.lineWidth * 0.8 }, g);
     return el('circle', sh.filled === false
       ? { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: 'none', stroke: col, 'stroke-width': style.lineWidth, style: `stroke:${col}` }
-      : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col, ...effectAttrs(sh) }, g);
+      : { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: col, ...effectAttrs(sh) }, g)
+      && (fxHas(sh, 'shine') ? el('circle', { class: 'shape', cx: sh.c.x, cy: sh.c.y, r: sh.r, fill: shineFill('e' + sh.id, sh.c.x, sh.c.y, sh.r * 1.5), 'pointer-events': 'none' }, g) : true);
   };
   const backG = el('g', {}, root);
   for (const f of mol.fills) if (f.layer !== 'front') drawFill(backG, f);
@@ -2154,16 +2169,20 @@ document.getElementById('to-back').addEventListener('click', () => setLayer('bac
 // =========================================================
 // 装飾（なし・影・光彩・つや）: 選択中の塗りつぶしと丸、これから塗るものに使う
 // =========================================================
-function applyEffect(fx) {
+function applyEffect(name) {
+  // 「なし」は全部外す。影・光彩・つやは押すたびに付け外しでき、同時にいくつでも選べる
+  let set = new Set((tool.effect || 'none').split('+').filter(x => x && x !== 'none'));
+  if (name === 'none') set.clear();
+  else set.has(name) ? set.delete(name) : set.add(name);
+  const fx = ['shadow', 'glow', 'shine'].filter(x => set.has(x)).join('+') || 'none';
   tool.effect = fx;
-  for (const b of document.querySelectorAll('[data-effect]')) b.classList.toggle('active', b.dataset.effect === fx);
+  for (const b of document.querySelectorAll('[data-effect]')) b.classList.toggle('active', b.dataset.effect === 'none' ? fx === 'none' : set.has(b.dataset.effect));
   const targets = [...selection].filter(k => k[0] === 'f' || k[0] === 'e')
     .map(k => (k[0] === 'f' ? fillById : shapeById)(+k.slice(1))).filter(Boolean);
   if (!targets.length) return;
   commit();
   for (const o of targets) {
-    if (fx === 'shine' && !o.atoms) o.effect = 'glow'; // 丸には「つや」の代わりに光彩
-    else o.effect = fx;
+    o.effect = fx;
   }
   changed();
 }
