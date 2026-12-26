@@ -707,6 +707,20 @@ function hitTest(p) {
     }
   }
   let best = null, bestD = hu(10);
+  // 指で触るとき: 結合の真ん中あたり（両端から 25% 以上内側）を触ったら、原子より結合を優先
+  // （指の当たり判定は広いので、そのままだと短い結合はほとんど原子に取られてしまう）
+  if (window.lastPointerTouch) {
+    let tb = null, tbD = hu(6);
+    for (const b of mol.bonds) {
+      const A = atomById(b.a), B = atomById(b.b);
+      const len2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2 || 1;
+      const t = ((p.x - A.x) * (B.x - A.x) + (p.y - A.y) * (B.y - A.y)) / len2;
+      if (t < 0.25 || t > 0.75) continue;
+      const d = distToSegment(p, A, B);
+      if (d < tbD) { tbD = d; tb = { type: 'bond', id: b.id }; }
+    }
+    if (tb) return tb;
+  }
   for (const a of mol.atoms) {
     const d = dist(a, p);
     if (d < bestD) { bestD = d; best = { type: 'atom', id: a.id }; }
@@ -2683,6 +2697,8 @@ try {
 
 setTool({ kind: 'bond', order: 1 });
 render();
+// iPhone: ページ全体が拡大されてツールバーが見えなくなるのを防ぐ（拡大は描画エリアの 2 本指操作で行う）
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 // タッチ画面で開いたとき、最初に一度だけ指での操作方法を知らせる
 if (window.matchMedia('(pointer: coarse)').matches) {
   try {
