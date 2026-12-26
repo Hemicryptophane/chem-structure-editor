@@ -292,3 +292,16 @@ main { position: relative; }
   .text-bar { max-width: calc(100vw - 16px); overflow-x: auto; }
   .toast { width: max-content; max-width: calc(100vw - 32px); text-align: center; }
 }
+
+/* スマホ: ▾ の一覧を大きく、名前付きにして選びやすく */
+@media (max-width: 760px) {
+  .toolbar .flyout .fly-caret::before { content: ''; position: absolute; inset: -12px -6px -6px -14px; }
+  .fly-menu:has(> button[data-label]) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px; width: min(340px, calc(100vw - 12px)); }
+  .fly-menu > button[data-label] {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    height: auto; min-height: 76px; padding: 8px 4px; border: 1px solid #e3e6ec; border-radius: 8px; background: #fafbfc;
+  }
+  .fly-menu > button[data-label].active { border-color: #8fb0f0; background: #e2ecff; }
+  .fly-menu > button[data-label] svg, .toolbar .fly-menu > button[data-label] svg.icosa-icon { width: 36px; height: 36px; }
+  .fly-menu > button[data-label]::after { content: attr(data-label); font-size: 11px; line-height: 1.25; color: #3a4253; white-space: normal; text-align: center; }
+}

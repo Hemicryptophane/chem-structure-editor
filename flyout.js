@@ -34,7 +34,11 @@ window.placeMenu = (menu, anchor) => {
     caret.title = `${group}の一覧を開く\n・${names.join('\n・')}`;
     caret.textContent = '▾';
     box.removeAttribute('title');
-    for (const b of items) menu.appendChild(b);
+    for (const b of items) {
+      menu.appendChild(b);
+      // スマホでは一覧のボタンの下に名前を出す（CSS の ::after で表示）
+      if (!b.classList.contains('swatch')) b.dataset.label = b.dataset.name || (b.title || '').replace(/^.*?:\s*/, '').replace(/[（(].*$/, '');
+    }
     box.append(face, caret, menu);
     let current = items.find(b => b.dataset.default) || items[0];
     const show = () => {
