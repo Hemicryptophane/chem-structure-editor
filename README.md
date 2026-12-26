@@ -1,4 +1,4 @@
-# 化学構造エディタ
+# Boron Draw
 
 公開ページ: https://hemicryptophane.github.io/chem-structure-editor/
 
