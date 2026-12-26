@@ -5,9 +5,25 @@
 window.isNarrow = () => window.matchMedia('(max-width: 760px)').matches;
 window.lastPointerTouch = false;
 document.addEventListener('pointerdown', e => { window.lastPointerTouch = e.pointerType === 'touch'; }, true);
+// iPhone（Safari・Chrome）では、横スクロールするツールバーの中に置いたメニューが
+// position: fixed でも切り取られてしまうので、狭い画面では開くときに body 直下へ移す
 window.placeMenu = (menu, anchor) => {
   menu.style.left = ''; menu.style.right = ''; menu.style.top = '';
-  if (!window.isNarrow()) return false;
+  if (!window.isNarrow()) {
+    if (menu._home) { menu._home.appendChild(menu); menu._home = null; }
+    return false;
+  }
+  if (!menu._home) {
+    const home = menu.parentNode;
+    const portal = document.createElement('div');
+    portal.className = 'toolbar fly-portal';
+    const inner = document.createElement('div');
+    inner.className = home.className;   // .palette-fly などの見た目をそのまま使う
+    portal.appendChild(inner);
+    document.body.appendChild(portal);
+    inner.appendChild(menu);
+    menu._home = home;
+  }
   const r = anchor.getBoundingClientRect();
   const w = menu.offsetWidth;
   menu.style.top = (r.bottom + 4) + 'px';
