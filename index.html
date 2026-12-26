@@ -6,7 +6,7 @@
   <title>BoronDraw</title>
   <meta name="claude:search" content="BoronDraw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -114,7 +114,7 @@
       <input type="color" id="color-input" value="#000000" title="ほかの色を選ぶ">
     </div>
     <div class="group" aria-label="整列と重なり">
-      <div class="flyout" title="整列・前面・背面（右下の ▾ で種類を選ぶ）"><button data-align="left" title="左揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="4" y1="3" x2="4" y2="21"/><rect x="6" y="6" width="12" height="4" fill="currentColor" stroke="none"/><rect x="6" y="14" width="7" height="4" fill="currentColor" stroke="none"/></svg></button><button data-align="hcenter" title="左右中央揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="6" width="14" height="4" fill="currentColor" stroke="none" opacity=".75"/><rect x="8" y="14" width="8" height="4" fill="currentColor" stroke="none" opacity=".75"/></svg></button><button data-align="right" title="右揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="20" y1="3" x2="20" y2="21"/><rect x="6" y="6" width="12" height="4" fill="currentColor" stroke="none"/><rect x="11" y="14" width="7" height="4" fill="currentColor" stroke="none"/></svg></button><button data-align="top" title="上揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="4" x2="21" y2="4"/><rect x="6" y="6" width="4" height="12" fill="currentColor" stroke="none"/><rect x="14" y="6" width="4" height="7" fill="currentColor" stroke="none"/></svg></button><button data-align="vcenter" title="上下中央揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="12" x2="21" y2="12"/><rect x="6" y="5" width="4" height="14" fill="currentColor" stroke="none" opacity=".75"/><rect x="14" y="8" width="4" height="8" fill="currentColor" stroke="none" opacity=".75"/></svg></button><button data-align="bottom" title="下揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="20" x2="21" y2="20"/><rect x="6" y="6" width="4" height="12" fill="currentColor" stroke="none"/><rect x="14" y="11" width="4" height="7" fill="currentColor" stroke="none"/></svg></button><button id="to-back" title="選択した丸・塗りを構造式の背面へ">背面へ</button><button id="to-front" title="選択した丸・塗りを構造式の前面へ">前面へ</button></div>
+      <div class="flyout align-fly" title="整列・前面・背面（右下の ▾ で種類を選ぶ）"><button data-align="left" title="左揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="4" y1="3" x2="4" y2="21"/><rect x="6" y="6" width="12" height="4" fill="currentColor" stroke="none"/><rect x="6" y="14" width="7" height="4" fill="currentColor" stroke="none"/></svg></button><button data-align="hcenter" title="左右中央揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="6" width="14" height="4" fill="currentColor" stroke="none" opacity=".75"/><rect x="8" y="14" width="8" height="4" fill="currentColor" stroke="none" opacity=".75"/></svg></button><button data-align="right" title="右揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="20" y1="3" x2="20" y2="21"/><rect x="6" y="6" width="12" height="4" fill="currentColor" stroke="none"/><rect x="11" y="14" width="7" height="4" fill="currentColor" stroke="none"/></svg></button><button data-align="top" title="上揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="4" x2="21" y2="4"/><rect x="6" y="6" width="4" height="12" fill="currentColor" stroke="none"/><rect x="14" y="6" width="4" height="7" fill="currentColor" stroke="none"/></svg></button><button data-align="vcenter" title="上下中央揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="12" x2="21" y2="12"/><rect x="6" y="5" width="4" height="14" fill="currentColor" stroke="none" opacity=".75"/><rect x="14" y="8" width="4" height="8" fill="currentColor" stroke="none" opacity=".75"/></svg></button><button data-align="bottom" title="下揃え"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="3" y1="20" x2="21" y2="20"/><rect x="6" y="6" width="4" height="12" fill="currentColor" stroke="none"/><rect x="14" y="11" width="4" height="7" fill="currentColor" stroke="none"/></svg></button><button id="to-front" title="選択した丸・塗りを構造式の前面へ"><svg viewBox="0 0 24 24"><g stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3.5" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-dasharray="2.2 1.8"/><rect x="9.5" y="9.5" width="11" height="11" rx="1.5" fill="#4a7fe0" stroke="#2f5fb8"/></g></svg></button><button id="to-back" title="選択した丸・塗りを構造式の背面へ"><svg viewBox="0 0 24 24"><g stroke-width="1.6" stroke-linejoin="round"><rect x="9.5" y="9.5" width="11" height="11" rx="1.5" fill="#4a7fe0" stroke="#2f5fb8"/><rect x="3.5" y="3.5" width="11" height="11" rx="1.5" fill="#fff" stroke="currentColor"/></g></svg></button></div>
       </div>
   </div>
   </div>
@@ -142,11 +142,11 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=53"></script>
-  <script src="cdx-export.js?v=53"></script>
-  <script src="formula.js?v=53"></script>
-  <script src="export.js?v=53"></script>
-  <script src="flyout.js?v=53"></script>
-  <script src="app.js?v=53"></script>
+  <script src="cdx-import.js?v=54"></script>
+  <script src="cdx-export.js?v=54"></script>
+  <script src="formula.js?v=54"></script>
+  <script src="export.js?v=54"></script>
+  <script src="flyout.js?v=54"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>

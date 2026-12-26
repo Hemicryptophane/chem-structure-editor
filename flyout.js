@@ -36,7 +36,12 @@
       e.stopPropagation();
       const willOpen = menu.hidden;
       all.forEach(f => f.close());
-      if (willOpen) { menu.hidden = false; box.classList.add('open'); }
+      if (willOpen) {
+        menu.hidden = false; box.classList.add('open');
+        // 画面の右端からはみ出すときは右寄せで開く
+        menu.style.left = ''; menu.style.right = '';
+        if (menu.getBoundingClientRect().right > window.innerWidth - 8) { menu.style.left = 'auto'; menu.style.right = '0'; }
+      }
     });
     face.addEventListener('contextmenu', e => { e.preventDefault(); caret.click(); });
     for (const b of items) {
