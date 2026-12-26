@@ -209,3 +209,23 @@ main { position: relative; }
 
 #canvas .merge-target { fill: rgba(90, 130, 240, 0.4); stroke: #4a72e8; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 #canvas .ball-sel { fill: rgba(60, 120, 230, 0.18); stroke: #3c78e6; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+/* ツールバー: 2 段。まとめボタン（▾） */
+.toolbar { flex-direction: column; gap: 6px; padding: 6px 12px; }
+.tb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tb-row .spacer { flex: 1; }
+.tb-row .group { align-items: center; padding-right: 8px; }
+.tb-row .group:last-child { border-right: none; }
+.flyout { position: relative; display: inline-flex; }
+.toolbar .flyout .fly-face { padding-right: 12px; }
+.toolbar .flyout .fly-caret {
+  position: absolute; right: 0; bottom: 0; min-width: 0; width: 13px; height: 13px; padding: 0;
+  font-size: 9px; line-height: 13px; color: #5b6475; border: none; border-radius: 3px; background: transparent;
+}
+.toolbar .flyout .fly-caret:hover { background: #dfe4ee; color: #1747a6; }
+.fly-menu {
+  position: absolute; top: 38px; left: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, auto); gap: 2px;
+  padding: 5px; background: #fff; border: 1px solid #cfd5e0; border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 30, 50, .16);
+}
+.fly-menu[hidden] { display: none; }
+.tb-row .group[aria-label="原子"] button { min-width: 28px; padding: 0 5px; }
