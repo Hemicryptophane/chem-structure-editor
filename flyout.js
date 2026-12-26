@@ -14,7 +14,9 @@
     const caret = document.createElement('button');
     caret.type = 'button';
     caret.className = 'fly-caret';
-    caret.title = (box.getAttribute('title') || '').replace(/（.*/, '') + 'の種類を選ぶ';
+    const group = (box.getAttribute('title') || '').replace(/（.*/, '');
+    const names = items.map(b => b.dataset.name || (b.title || '').replace(/[（(].*$/, '').replace(/^.*?:\s*/, '')).filter(Boolean);
+    caret.title = `${group}の一覧を開く\n・${names.join('\n・')}`;
     caret.textContent = '▾';
     box.removeAttribute('title');
     for (const b of items) menu.appendChild(b);
@@ -27,7 +29,7 @@
         face.classList.add('swatch');
         face.style.background = current.dataset.color;
       }
-      face.title = current.title + '（▾ でほかの種類）';
+      face.title = `【${group}】いまは「${current.dataset.name || current.title}」\n右下の ▾ を押すと、次から選べます:\n・${names.join('\n・')}`;
       face.classList.toggle('active', items.some(b => b.classList.contains('active')));
     };
     const close = () => { menu.hidden = true; box.classList.remove('open'); };
@@ -53,4 +55,31 @@
   }
   document.addEventListener('click', e => { if (!e.target.closest('.flyout')) all.forEach(f => f.close()); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') all.forEach(f => f.close()); });
+})();
+
+// ツールバーのボタンにマウスを乗せたとき、すぐに説明を出す（ブラウザ標準の説明は出るのが遅いので）
+(() => {
+  const tip = document.createElement('div');
+  tip.className = 'tb-tip';
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  let cur = null;
+  const hide = () => { tip.hidden = true; cur = null; };
+  document.addEventListener('mouseover', e => {
+    const t = e.target.closest('.toolbar [title], .toolbar [data-tip]');
+    if (!t) { if (cur) hide(); return; }
+    if (t === cur) return;
+    if (t.hasAttribute('title')) { t.dataset.tip = t.getAttribute('title'); t.removeAttribute('title'); }
+    const text = t.dataset.tip;
+    if (!text) return;
+    cur = t;
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = t.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.bottom + 6) + 'px';
+  });
+  document.addEventListener('mousedown', hide);
+  document.addEventListener('scroll', hide, true);
 })();
