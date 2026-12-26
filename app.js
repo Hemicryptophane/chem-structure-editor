@@ -1071,7 +1071,7 @@ function drawText(g, t) {
     const parts = r.t.split('\n');
     parts.forEach((part, i) => {
       if (i > 0) lines.push([]);
-      if (part) lines[lines.length - 1].push({ t: part, v: r.v });
+      if (part) lines[lines.length - 1].push({ t: part, v: r.v, b: r.b, i: r.i });
     });
   }
   lines.forEach((runs, i) => {
@@ -1084,6 +1084,8 @@ function drawText(g, t) {
       const target = SCRIPT_OFFSET[r.v] * fs;
       const attrs = { dy: target - cur };
       if (r.v !== 'n') attrs['font-size'] = fs * 0.7;
+      if (r.b) attrs['font-weight'] = 'bold';
+      if (r.i) attrs['font-style'] = 'italic';
       el('tspan', attrs, text).textContent = r.t;
       cur = target;
     }
@@ -1961,24 +1963,38 @@ const escapeHtml = str => str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&l
 function runsToHtml(runs) {
   return runs.map(r => {
     const h = escapeHtml(r.t).replace(/\n/g, '<br>');
-    return r.v === 'sup' ? `<sup>${h}</sup>` : r.v === 'sub' ? `<sub>${h}</sub>` : h;
+    let x = r.v === 'sup' ? `<sup>${h}</sup>` : r.v === 'sub' ? `<sub>${h}</sub>` : h;
+    if (r.i) x = `<i>${x}</i>`;
+    if (r.b) x = `<b>${x}</b>`;
+    return x;
   }).join('');
 }
 
 // 入力欄の中身を runs に変換する
 function htmlToRuns(root) {
   const runs = [];
-  const push = (t, v) => {
+  // f: { b: 太字, i: 斜体 }
+  const push = (t, v, f = {}) => {
     if (!t) return;
     const last = runs[runs.length - 1];
-    if (last && last.v === v) last.t += t; else runs.push({ t, v });
+    if (last && last.v === v && !!last.b === !!f.b && !!last.i === !!f.i) { last.t += t; return; }
+    const r = { t, v };
+    if (f.b) r.b = true;
+    if (f.i) r.i = true;
+    runs.push(r);
   };
-  const walk = (node, v, isFirstBlock) => {
+  const walk = (node, v, isFirstBlock, f = {}) => {
     for (const [i, c] of [...node.childNodes].entries()) {
-      if (c.nodeType === Node.TEXT_NODE) { push(c.textContent.replace(/\u200b/g, ''), v); continue; }
+      if (c.nodeType === Node.TEXT_NODE) { push(c.textContent.replace(/\u200b/g, ''), v, f); continue; }
       if (c.nodeType !== Node.ELEMENT_NODE) continue;
       const tag = c.tagName;
-      if (tag === 'BR') { push('\n', v); continue; }
+      if (tag === 'BR') { push('\n', v, f); continue; }
+      const nf = { ...f };
+      const st = c.style || {};
+      if (tag === 'B' || tag === 'STRONG' || st.fontWeight === 'bold' || +st.fontWeight >= 600) nf.b = true;
+      if (st.fontWeight === 'normal' || (st.fontWeight && +st.fontWeight < 600)) nf.b = false;
+      if (tag === 'I' || tag === 'EM' || st.fontStyle === 'italic') nf.i = true;
+      if (st.fontStyle === 'normal') nf.i = false;
       let nv = v;
       if (tag === 'SUP') nv = 'sup';
       else if (tag === 'SUB') nv = 'sub';
@@ -1986,7 +2002,7 @@ function htmlToRuns(root) {
       else if (c.style && c.style.verticalAlign === 'sub') nv = 'sub';
       const block = tag === 'DIV' || tag === 'P';
       if (block && (runs.length || i > 0)) push('\n', 'n');
-      walk(c, nv, false);
+      walk(c, nv, false, nf);
     }
   };
   walk(root, 'n', true);
@@ -2088,16 +2104,23 @@ function updateScriptButtons() {
   if (!editing) return;
   const sup = document.queryCommandState('superscript');
   const sub = document.queryCommandState('subscript');
-  for (const b of textBar.querySelectorAll('button')) {
+  for (const b of textBar.querySelectorAll('[data-script]')) {
     const v = b.dataset.script;
     b.classList.toggle('active', (v === 'sup' && sup) || (v === 'sub' && sub) || (v === 'n' && !sup && !sub));
   }
+  for (const b of textBar.querySelectorAll('[data-fmt]')) b.classList.toggle('active', document.queryCommandState(b.dataset.fmt));
+}
+// 太字・斜体の切り替え（選んだ文字、またはこれから打つ文字）
+function toggleFormat(cmd) {
+  refocusEditor();
+  document.execCommand('styleWithCSS', false, false);
+  document.execCommand(cmd);
+  updateScriptButtons();
 }
 
-for (const b of textBar.querySelectorAll('button')) {
-  b.addEventListener('mousedown', e => e.preventDefault());   // 入力欄のフォーカスを保つ
-  b.addEventListener('click', () => setScript(b.dataset.script));
-}
+for (const b of textBar.querySelectorAll('button')) b.addEventListener('mousedown', e => e.preventDefault());   // 入力欄のフォーカスを保つ
+for (const b of textBar.querySelectorAll('[data-script]')) b.addEventListener('click', () => setScript(b.dataset.script));
+for (const b of textBar.querySelectorAll('[data-fmt]')) b.addEventListener('click', () => toggleFormat(b.dataset.fmt));
 textEditor.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); finishTextEdit(); return; }
   const mod = e.metaKey || e.ctrlKey;
@@ -2105,6 +2128,8 @@ textEditor.addEventListener('keydown', e => {
   if (mod && (e.key === '+' || (e.key === '=' && e.shiftKey))) { e.preventDefault(); setScript('sup'); return; }
   if (mod && e.key === '=') { e.preventDefault(); setScript('sub'); return; }
   if (mod && e.key === '0') { e.preventDefault(); setScript('n'); return; }
+  if (mod && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); toggleFormat('bold'); return; }
+  if (mod && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); toggleFormat('italic'); return; }
   e.stopPropagation();
 });
 textEditor.addEventListener('keyup', updateScriptButtons);

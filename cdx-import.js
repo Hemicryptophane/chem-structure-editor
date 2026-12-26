@@ -247,14 +247,20 @@ const CDX = (() => {
     // テキストの書式 → エディタの runs（上付き・下付き）
     const toRuns = (runs) => {
       const res = [];
+      let fb = false, fi = false;   // 太字・斜体（face の 1 と 2）
       const push = (t, v) => {
         if (!t) return;
         const last = res[res.length - 1];
-        if (last && last.v === v) last.t += t; else res.push({ t, v });
+        if (last && last.v === v && !!last.b === fb && !!last.i === fi) { last.t += t; return; }
+        const r = { t, v };
+        if (fb) r.b = true;
+        if (fi) r.i = true;
+        res.push(r);
       };
       for (const r of runs || []) {
         const t = (r.text || '').replace(/\r\n?/g, '\n');
         const f = r.face || 0;
+        fb = !!(f & 1); fi = !!(f & 2);
         if ((f & 0x60) === 0x60) {
           // 「化学式」書式: 元素記号や ) の直後の数字だけ下付き（例: CH3、(PPh3)4）
           const parts = t.split(/(\d+)/);

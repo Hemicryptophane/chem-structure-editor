@@ -6,7 +6,7 @@
   <title>BoronDraw</title>
   <meta name="claude:search" content="BoronDraw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=56">
+  <link rel="stylesheet" href="style.css?v=57">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
@@ -126,6 +126,8 @@
       <button data-script="n" title="標準 (⌘0)">標準</button>
       <button data-script="sup" title="上付き (⌘⇧=)">x<sup>2</sup> 上付き</button>
       <button data-script="sub" title="下付き (⌘=)">x<sub>2</sub> 下付き</button>
+      <button data-fmt="bold" title="太字 (⌘B)"><b>B</b> 太字</button>
+      <button data-fmt="italic" title="斜体 (⌘I)"><i style="font-family:Georgia,serif">I</i> 斜体</button>
       <span class="fs-sep"></span>
       <button data-fs-step="-1" title="文字を小さく">A−</button>
       <input id="font-size" type="number" min="4" max="72" step="0.5" value="10" title="文字の大きさ（pt）">
@@ -142,11 +144,11 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=56"></script>
-  <script src="cdx-export.js?v=56"></script>
-  <script src="formula.js?v=56"></script>
-  <script src="export.js?v=56"></script>
-  <script src="flyout.js?v=56"></script>
-  <script src="app.js?v=56"></script>
+  <script src="cdx-import.js?v=57"></script>
+  <script src="cdx-export.js?v=57"></script>
+  <script src="formula.js?v=57"></script>
+  <script src="export.js?v=57"></script>
+  <script src="flyout.js?v=57"></script>
+  <script src="app.js?v=57"></script>
 </body>
 </html>

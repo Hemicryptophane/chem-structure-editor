@@ -178,7 +178,7 @@
     for (const t of mol.texts || []) {
       const size = t.size || fs;
       const runs = (t.runs || []).filter(r => r.t).map(r => ({
-        text: r.t, size, face: r.v === 'sup' ? 0x40 : r.v === 'sub' ? 0x20 : 0,
+        text: r.t, size, face: (r.v === 'sup' ? 0x40 : r.v === 'sub' ? 0x20 : 0) | (r.b ? 1 : 0) | (r.i ? 2 : 0),
         color: t.color ? colorIndex(t.color) : 3,
       }));
       if (!runs.length) continue;
