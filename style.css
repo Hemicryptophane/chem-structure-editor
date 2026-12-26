@@ -240,3 +240,6 @@ main { position: relative; }
 .palette-fly .fly-menu .swatch.pal-std { height: 20px !important; margin-top: 8px; }
 .palette-fly .fly-menu .swatch.active { box-shadow: 0 0 0 2px #1747a6; position: relative; z-index: 1; }
 .palette-fly .fly-face { border-radius: 4px !important; }
+.brand { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: #1d2330; font-weight: 700; font-size: 15px; letter-spacing: .2px; padding-right: 4px; }
+.brand img { height: 40px; width: auto; margin: -4px 0; }
+.brand:hover span { color: #1747a6; }
