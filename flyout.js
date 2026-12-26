@@ -1,6 +1,21 @@
 // ツールバーの「まとめボタン」（ChemDraw のパレットのようなもの）
 // .flyout の中のボタンを小さなメニューにしまい、表には最後に使った 1 つだけを出す。
 // 表のボタンを押すとそのツール、右下の ▾ を押すと種類の一覧が開く。
+// スマホなど狭い画面: ツールバーが横スクロールになるので、メニューは画面に固定して開く
+window.isNarrow = () => window.matchMedia('(max-width: 760px)').matches;
+window.lastPointerTouch = false;
+document.addEventListener('pointerdown', e => { window.lastPointerTouch = e.pointerType === 'touch'; }, true);
+window.placeMenu = (menu, anchor) => {
+  menu.style.left = ''; menu.style.right = ''; menu.style.top = '';
+  if (!window.isNarrow()) return false;
+  const r = anchor.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  menu.style.top = (r.bottom + 4) + 'px';
+  menu.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left)) + 'px';
+  menu.style.right = 'auto';
+  return true;
+};
+
 (() => {
   const all = [];
   for (const box of document.querySelectorAll('.flyout')) {
@@ -33,7 +48,11 @@
       face.classList.toggle('active', items.some(b => b.classList.contains('active')));
     };
     const close = () => { menu.hidden = true; box.classList.remove('open'); };
-    face.addEventListener('click', () => current.click());
+    face.addEventListener('click', () => {
+      // 指で操作しているとき: 選択中のボタンをもう一度タップすると一覧が開く（▾ が小さくて押しにくいため）
+      if (window.lastPointerTouch && face.classList.contains('active') && menu.hidden) { caret.click(); return; }
+      current.click();
+    });
     caret.addEventListener('click', e => {
       e.stopPropagation();
       const willOpen = menu.hidden;
@@ -41,7 +60,7 @@
       if (willOpen) {
         menu.hidden = false; box.classList.add('open');
         // 画面の右端からはみ出すときは右寄せで開く
-        menu.style.left = ''; menu.style.right = '';
+        if (window.placeMenu(menu, box)) return;
         if (menu.getBoundingClientRect().right > window.innerWidth - 8) { menu.style.left = 'auto'; menu.style.right = '0'; }
       }
     });
@@ -55,6 +74,8 @@
   }
   document.addEventListener('click', e => { if (!e.target.closest('.flyout')) all.forEach(f => f.close()); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') all.forEach(f => f.close()); });
+  // ツールバーを横にスクロールしたら開いているメニューを閉じる（位置がずれるため）
+  for (const row of document.querySelectorAll('.tb-row')) row.addEventListener('scroll', () => all.forEach(f => f.close()), { passive: true });
 })();
 
 // ツールバーのボタンにマウスを乗せたとき、すぐに説明を出す（ブラウザ標準の説明は出るのが遅いので）
@@ -66,6 +87,7 @@
   let cur = null;
   const hide = () => { tip.hidden = true; cur = null; };
   document.addEventListener('mouseover', e => {
+    if (window.lastPointerTouch) { if (cur) hide(); return; }   // 指でタップしたときは説明を出さない
     const t = e.target.closest('.toolbar [title], .toolbar [data-tip]');
     if (!t) { if (cur) hide(); return; }
     if (t === cur) return;

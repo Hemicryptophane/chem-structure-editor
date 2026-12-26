@@ -254,3 +254,41 @@ main { position: relative; }
 .align-fly .fly-menu { grid-template-columns: repeat(4, auto); }
 .tb-tip { position: fixed; z-index: 100; max-width: 340px; padding: 6px 9px; background: #1f2633; color: #fff; font-size: 12px; line-height: 1.5; border-radius: 6px; white-space: pre-line; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 .tb-tip[hidden] { display: none; }
+
+/* =========================================================
+   スマホなど狭い画面（幅 760px 以下）だけのレイアウト。PC の見た目は変わらない
+   ========================================================= */
+@media (max-width: 760px) {
+  html, body { height: 100%; height: 100dvh; overflow: hidden; }
+  .brand { display: none; }
+  .toolbar { padding: 4px 4px 2px; gap: 0; }
+  .tb-rows { gap: 2px; }
+  /* ツールバーは 2 段のまま、それぞれ横にスクロール */
+  .tb-row {
+    flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px;
+  }
+  .tb-row::-webkit-scrollbar { display: none; }
+  .tb-row .spacer { display: none; }
+  .tb-row .group { flex: none; padding-right: 4px; }
+  .toolbar button { min-width: 38px; height: 38px; touch-action: manipulation; }
+  .tb-row .group[aria-label="原子"] button { min-width: 32px; padding: 0 4px; }
+  .group.history .hl { display: none; }
+  .toolbar .flyout .fly-caret { width: 16px; height: 16px; line-height: 16px; font-size: 10px; }
+  .toolbar .flyout .fly-face { padding-right: 14px; }
+  .manual-link, .style-select { flex: none; white-space: nowrap; }
+  #download-btn, #open-file { white-space: nowrap; }
+  /* メニューは画面に固定して開く（位置は flyout.js の placeMenu で計算） */
+  .fly-menu, .dl-menu { position: fixed; z-index: 60; max-width: calc(100vw - 12px); }
+  .fly-menu button { min-width: 42px; height: 42px; }
+  .palette-fly .fly-menu .swatch { width: 24px; min-width: 24px !important; height: 22px !important; }
+  /* iPhone は 16px 未満の入力欄で勝手に拡大するので 16px に */
+  .fs-main input, .text-bar input#font-size, .atom-label-input, .style-select { font-size: 16px; }
+  main { padding: 4px; }
+  #canvas { border-radius: 6px; }
+  #hint { display: none; }
+  .status { justify-content: flex-end; padding: 2px 10px 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .formula-box { left: 10px; bottom: 10px; min-width: 0; font-size: 11px; padding: 4px 8px; }
+  .text-bar { max-width: calc(100vw - 16px); overflow-x: auto; }
+  .toast { width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+}
