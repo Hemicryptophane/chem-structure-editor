@@ -266,7 +266,7 @@ main { position: relative; }
   /* ツールバーは 2 段のまま、それぞれ横にスクロール */
   .tb-row {
     flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden;
-    -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px;
+    scrollbar-width: none; padding-bottom: 2px;
   }
   .tb-row::-webkit-scrollbar { display: none; }
   .tb-row .spacer { display: none; }
@@ -305,3 +305,7 @@ main { position: relative; }
   .fly-menu > button[data-label] svg, .toolbar .fly-menu > button[data-label] svg.icosa-icon { width: 36px; height: 36px; }
   .fly-menu > button[data-label]::after { content: attr(data-label); font-size: 11px; line-height: 1.25; color: #3a4253; white-space: normal; text-align: center; }
 }
+
+/* スマホ: body 直下に移したメニューの入れ物（大きさゼロで、レイアウトに影響しない） */
+.toolbar.fly-portal { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: 0; margin: 0; border: 0; background: none; overflow: visible; z-index: 60; }
+.toolbar.fly-portal > div { position: static; display: block; }
