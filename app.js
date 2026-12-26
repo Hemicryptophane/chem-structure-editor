@@ -56,6 +56,7 @@ const PX_PER_PT = 96 / 72;                    // 100% = 実寸
 const view = { zoom: 2, ox: 0, oy: 0 };       // zoom は実寸に対する倍率
 const scale = () => view.zoom * PX_PER_PT;    // 1 pt が画面で何 px か
 const u = px => px / scale();                 // 画面上の px を pt に換算（当たり判定やハンドルの大きさ用）
+const hu = px => u(window.lastPointerTouch ? px * 1.8 : px);   // 当たり判定用: 指で触るときは広めにする
 
 // ---------- 原子価（暗黙の水素の数を求めるため） ----------
 const VALENCE = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1, B: 3 };
@@ -688,7 +689,7 @@ function drawFill(g, f) {
 function hitTest(p) {
   // 環ツールでは辺を優先: 辺の両端付近以外なら、辺の近く（12px以内）で辺を選ぶ
   if (tool.kind === 'ring') {
-    let bestBond = null, bestBD = u(12);
+    let bestBond = null, bestBD = hu(12);
     for (const b of mol.bonds) {
       const A = atomById(b.a), B = atomById(b.b);
       const len2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2 || 1;
@@ -700,30 +701,30 @@ function hitTest(p) {
     if (bestBond) return bestBond;
   }
   for (const [id, b] of textBoxes) {
-    const m = u(3);
+    const m = hu(3);
     if (p.x >= b.x - m && p.x <= b.x + b.width + m && p.y >= b.y - m && p.y <= b.y + b.height + m) {
       return { type: 'text', id };
     }
   }
-  let best = null, bestD = u(10);
+  let best = null, bestD = hu(10);
   for (const a of mol.atoms) {
     const d = dist(a, p);
     if (d < bestD) { bestD = d; best = { type: 'atom', id: a.id }; }
   }
   if (best) return best;
-  bestD = u(6);
+  bestD = hu(6);
   for (const b of mol.bonds) {
     const d = distToSegment(p, atomById(b.a), atomById(b.b));
     if (d < bestD) { bestD = d; best = { type: 'bond', id: b.id }; }
   }
   if (best) return best;
-  bestD = u(7);
+  bestD = hu(7);
   for (const ar of mol.arrows) {
     const d = distToSegment(p, ar.p1, ar.p2);
     if (d < bestD) { bestD = d; best = { type: 'arrow', id: ar.id }; }
   }
   if (best) return best;
-  bestD = u(7);
+  bestD = hu(7);
   for (const br of mol.brackets) {
     const sd = bracketSides(br);
     const d = Math.min(distToSegment(p, ...sd.left), distToSegment(p, ...sd.right));
@@ -733,7 +734,7 @@ function hitTest(p) {
   // 丸: 前面のものを優先
   const shapes = [...mol.shapes].sort((a, b) => (a.layer === 'front' ? 0 : 1) - (b.layer === 'front' ? 0 : 1));
   for (const sh of shapes) {
-    if (dist(p, sh.c) <= sh.r + u(3)) return { type: 'shape', id: sh.id };
+    if (dist(p, sh.c) <= sh.r + hu(3)) return { type: 'shape', id: sh.id };
   }
   // 環の塗りつぶし: 前面・後から塗ったものを優先
   const fills = [...mol.fills].reverse().sort((a, b) => (a.layer === 'front' ? 0 : 1) - (b.layer === 'front' ? 0 : 1));
@@ -1341,7 +1342,52 @@ function render() {
 // =========================================================
 // マウス操作
 // =========================================================
+// ---- 指での操作（タッチ画面のみ）: 2 本指でピンチ拡大・移動、ダブルタップで分子全体を選択 ----
+const touches = new Map();   // 画面に触れている指 pointerId → 位置
+let gesture = null;          // 2 本指操作中の情報
+let lastTap = null;          // ダブルタップ判定用
+
+function touchCenter() {
+  const r = svg.getBoundingClientRect();
+  const [a, b] = [...touches.values()];
+  return { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+function startGesture() {
+  // 1 本目の指で描きかけていたものは取り消す
+  if (drag) { if (drag.didMove) restore(drag.before); drag = null; }
+  hover = null;
+  const c = touchCenter();
+  gesture = { c0: c, zoom: view.zoom, ox: view.ox, oy: view.oy };
+  render();
+}
+function moveGesture() {
+  const g = gesture, c = touchCenter();
+  const z = Math.min(8, Math.max(0.25, g.zoom * c.d / g.c0.d));
+  // 指の間にあったものが指についてくるように拡大・移動
+  const mx = (g.c0.x - g.ox) / (g.zoom * PX_PER_PT), my = (g.c0.y - g.oy) / (g.zoom * PX_PER_PT);
+  view.zoom = z;
+  view.ox = c.x - mx * z * PX_PER_PT;
+  view.oy = c.y - my * z * PX_PER_PT;
+  document.getElementById('zoom-label').textContent = `${Math.round(z * 100)}%`;
+  render();
+}
+function endTouch(evt) {
+  if (evt.pointerType !== 'touch') return false;
+  touches.delete(evt.pointerId);
+  if (gesture) { if (!touches.size) gesture = null; return true; }
+  return false;
+}
+svg.addEventListener('pointercancel', evt => {
+  if (endTouch(evt)) return;
+  if (drag) { if (drag.didMove) restore(drag.before); drag = null; render(); }
+});
+
 svg.addEventListener('pointerdown', evt => {
+  if (evt.pointerType === 'touch') {
+    touches.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    if (touches.size === 2) { startGesture(); return; }
+    if (gesture || touches.size > 2) return;
+  }
   if (evt.button !== 0) return;
   if (editing) { finishTextEdit(); return; }   // 入力中に外をクリック → 確定
   svg.setPointerCapture(evt.pointerId);
@@ -1349,7 +1395,7 @@ svg.addEventListener('pointerdown', evt => {
   const hit = hitTest(p);
   drag = { start: p, hit, moved: false, before: snapshot() };
 
-  if (tool.kind === 'select' && scaleHandle && dist(p, scaleHandle) <= u(10)) {
+  if (tool.kind === 'select' && scaleHandle && dist(p, scaleHandle) <= hu(10)) {
     drag.mode = 'scale';
     drag.center = { x: scaleHandle.cx, y: scaleHandle.cy };
     drag.startD = dist(drag.center, p) || 1;
@@ -1361,7 +1407,7 @@ svg.addEventListener('pointerdown', evt => {
     return;
   }
 
-  if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= u(10)) {
+  if (tool.kind === 'select' && rotateHandle && dist(p, rotateHandle) <= hu(10)) {
     const pts = selectedPoints();
     drag.mode = 'rotate';
     drag.center = {
@@ -1407,6 +1453,10 @@ svg.addEventListener('pointerdown', evt => {
 });
 
 svg.addEventListener('pointermove', evt => {
+  if (evt.pointerType === 'touch' && touches.has(evt.pointerId)) {
+    touches.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    if (gesture) { if (touches.size >= 2) moveGesture(); return; }
+  }
   const p = svgPoint(evt);
   if (!drag) {
     const h = hitTest(p);
@@ -1483,10 +1533,20 @@ svg.addEventListener('pointermove', evt => {
 });
 
 svg.addEventListener('pointerup', evt => {
+  if (endTouch(evt)) return;
   if (!drag) return;
   const p = svgPoint(evt);
   const d = drag;
   drag = null;
+
+  // ダブルタップ（選択ツール）: ダブルクリックと同じ
+  if (evt.pointerType === 'touch' && tool.kind === 'select' && !d.moved) {
+    const now = Date.now();
+    if (lastTap && now - lastTap.t < 400 && Math.hypot(evt.clientX - lastTap.x, evt.clientY - lastTap.y) < 30) {
+      lastTap = null;
+      if (selectConnectedAt(p)) return;
+    } else lastTap = { t: now, x: evt.clientX, y: evt.clientY };
+  }
 
   if (d.mode === 'move' && d.didMove) {
     const pairs = mergeTargets();
@@ -1770,14 +1830,17 @@ function selectedAtomIds() {
 
 // ダブルクリック: つながっている分子全体を選択（選択ツール時）
 svg.addEventListener('dblclick', evt => {
-  if (tool.kind !== 'select') return;
-  const hit = hitTest(svgPoint(evt));
-  if (!hit) return;
-  if (hit.type === 'arrow') { selection = new Set(['w' + hit.id]); render(); return; }
-  if (hit.type === 'bracket') { selection = new Set(['k' + hit.id]); render(); return; }
-  if (hit.type === 'shape') { selection = new Set(['e' + hit.id]); render(); return; }
-  if (hit.type === 'fill') { selection = new Set(['f' + hit.id]); render(); return; }
-  if (hit.type === 'text') { startTextEdit(textById(hit.id), false); return; }
+  if (tool.kind !== 'select' || window.lastPointerTouch) return;   // 指のときは pointerup のダブルタップ判定で処理
+  selectConnectedAt(svgPoint(evt));
+});
+function selectConnectedAt(p) {
+  const hit = hitTest(p);
+  if (!hit) return false;
+  if (hit.type === 'arrow') { selection = new Set(['w' + hit.id]); render(); return true; }
+  if (hit.type === 'bracket') { selection = new Set(['k' + hit.id]); render(); return true; }
+  if (hit.type === 'shape') { selection = new Set(['e' + hit.id]); render(); return true; }
+  if (hit.type === 'fill') { selection = new Set(['f' + hit.id]); render(); return true; }
+  if (hit.type === 'text') { startTextEdit(textById(hit.id), false); return true; }
   const start = hit.type === 'atom' ? hit.id : bondById(hit.id).a;
   const seen = new Set([start]);
   const queue = [start];
@@ -1791,7 +1854,8 @@ svg.addEventListener('dblclick', evt => {
   selection = new Set([...seen].map(id => 'a' + id));
   for (const b of mol.bonds) if (seen.has(b.a)) selection.add('b' + b.id);
   render();
-});
+  return true;
+}
 
 svg.addEventListener('pointerleave', () => {
   pointer = null;
@@ -2355,7 +2419,7 @@ ExportImg.init({ getCleanSvg, showToast, baseName: () => lastFileName });
 
 // ダウンロードのメニュー
 const dlBtn = document.getElementById('download-btn'), dlMenu = document.getElementById('download-menu');
-dlBtn.addEventListener('click', e => { e.stopPropagation(); dlMenu.hidden = !dlMenu.hidden; });
+dlBtn.addEventListener('click', e => { e.stopPropagation(); dlMenu.hidden = !dlMenu.hidden; if (!dlMenu.hidden) window.placeMenu(dlMenu, dlBtn); });
 document.addEventListener('pointerdown', e => { if (!dlMenu.hidden && !dlMenu.contains(e.target) && e.target !== dlBtn) dlMenu.hidden = true; });
 for (const b of dlMenu.querySelectorAll('[data-format]')) {
   b.addEventListener('click', () => {
@@ -2619,6 +2683,15 @@ try {
 
 setTool({ kind: 'bond', order: 1 });
 render();
+// タッチ画面で開いたとき、最初に一度だけ指での操作方法を知らせる
+if (window.matchMedia('(pointer: coarse)').matches) {
+  try {
+    if (!localStorage.getItem('chem-editor-touch-hint')) {
+      showToast('2 本指で拡大・移動できます。選択ツールでダブルタップすると分子全体を選択。ツールバーは横にスクロールできます');
+      localStorage.setItem('chem-editor-touch-hint', '1');
+    }
+  } catch (e) { /* localStorage が使えないときは何もしない */ }
+}
 
 // テスト用に外から触れるようにしておく
 window.chemEditor = { get mol() { return mol; }, style, view, scale, undo, redo };
