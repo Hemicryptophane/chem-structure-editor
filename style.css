@@ -233,3 +233,10 @@ main { position: relative; }
 .toolbar .swatch-fly .fly-caret { right: -2px; bottom: 2px; }
 .swatch-fly .fly-menu { grid-template-columns: repeat(5, auto); top: 34px; }
 .fly-face.swatch.active { box-shadow: 0 0 0 2px #1747a6; }
+/* 色パレット（Office のような一覧） */
+.palette-fly .fly-menu { grid-template-columns: repeat(10, auto); gap: 0 3px; left: auto; right: -60px; }
+.palette-fly .fly-menu .swatch { margin: 0; border-radius: 0 !important; width: 20px; min-width: 20px !important; height: 16px !important; border: none !important; box-shadow: none; }
+.palette-fly .fly-menu .swatch.pal-top { height: 20px !important; margin-bottom: 6px; box-shadow: 0 0 0 1px #d0d4dc; }
+.palette-fly .fly-menu .swatch.pal-std { height: 20px !important; margin-top: 8px; }
+.palette-fly .fly-menu .swatch.active { box-shadow: 0 0 0 2px #1747a6; position: relative; z-index: 1; }
+.palette-fly .fly-face { border-radius: 4px !important; }
