@@ -1435,6 +1435,21 @@ svg.addEventListener('pointerdown', evt => {
     return;
   }
 
+  if (tool.kind === 'rot3d') {
+    // 3D 回転: 選んでいる分子（なければ触った分子、それもなければ全部）を奥行きのある回転で回す
+    if (!selectedAtomIds().size) { if (!hit || (hit.type !== 'atom' && hit.type !== 'bond') || !selectConnectedAt(p)) { selection = new Set(mol.atoms.map(a => 'a' + a.id)); for (const b of mol.bonds) selection.add('b' + b.id); } }
+    const atoms = [...selectedAtomIds()].map(atomById).filter(Boolean);
+    if (atoms.length) {
+      drag.mode = 'rot3d';
+      const n = atoms.length;
+      drag.center = { x: atoms.reduce((t, a) => t + a.x, 0) / n, y: atoms.reduce((t, a) => t + a.y, 0) / n, z: atoms.reduce((t, a) => t + (a.z || 0), 0) / n };
+      drag.orig = atoms.map(a => ({ a, x: a.x, y: a.y, z: a.z || 0 }));
+      drag.startPx = { x: evt.clientX, y: evt.clientY };
+    }
+    render();
+    return;
+  }
+
   if (tool.kind === 'select') {
     if (hit) {
       const key = { atom: 'a', bond: 'b', arrow: 'w', text: 't', bracket: 'k', shape: 'e', fill: 'f' }[hit.type] + hit.id;
@@ -1493,6 +1508,24 @@ svg.addEventListener('pointermove', evt => {
     drag.factor = f;
     drag.last = p;
     drag.didMove = f !== 1;
+    render();
+    return;
+  }
+
+  if (drag.mode === 'rot3d') {
+    // 横に動かすと縦軸のまわり、縦に動かすと横軸のまわりに回る（1px ≈ 0.5°）。Shift で 15° 刻み
+    let ay = (evt.clientX - drag.startPx.x) * Math.PI / 360;
+    let ax = -(evt.clientY - drag.startPx.y) * Math.PI / 360;
+    if (evt.shiftKey) { const st = Math.PI / 12; ay = Math.round(ay / st) * st; ax = Math.round(ax / st) * st; }
+    const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax), c = drag.center;
+    for (const o of drag.orig) {
+      const x = o.x - c.x, y = o.y - c.y, z = o.z - c.z;
+      const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+      const y2 = y * cx - z1 * sx, z2 = y * sx + z1 * cx;
+      o.a.x = c.x + x1; o.a.y = c.y + y2; o.a.z = c.z + z2;
+    }
+    drag.didMove = ax !== 0 || ay !== 0;
+    drag.angle3d = [Math.round(ay * 180 / Math.PI), Math.round(ax * 180 / Math.PI)];
     render();
     return;
   }
@@ -1567,7 +1600,7 @@ svg.addEventListener('pointerup', evt => {
     for (const [a, t] of pairs) mergeAtoms(a, t);
     if (pairs.length) { pruneFills(); showToast('つなげました'); }
   }
-  if (d.mode === 'move' || d.mode === 'rotate' || d.mode === 'scale') {
+  if (d.mode === 'move' || d.mode === 'rotate' || d.mode === 'scale' || d.mode === 'rot3d') {
     if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
     else render();
     return;
@@ -1968,6 +2001,7 @@ const HINTS = {
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動（原子を別の原子に重ねて離すと、つながって結合ができる）。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
+  rot3d: '3D 回転: 分子の上でドラッグすると立体的に回る（横に動かすと左右に、縦に動かすと前後に傾く）。先に選んだものだけ回すこともできる。Shift で 15° 刻み。',
   erase: '原子・結合・矢印・テキスト・括弧・丸をクリックで削除。',
   shape: '中心からドラッグして丸を描く（クリックで小さい丸）。色はツールバーの色で選択。選択して「前面へ」「背面へ」で構造式の前後を切り替え。',
   bracket: 'ドラッグで囲んだ範囲に [ ] を描く（クリックで標準の大きさ）。右下の n はテキストなので、テキストツールでクリックして書き換えられます。',
@@ -1986,6 +2020,7 @@ function setTool(t) {
     const active =
       (tt === 'select' && tool.kind === 'select') ||
       (tt === 'erase' && tool.kind === 'erase') ||
+      (tt === 'rot3d' && tool.kind === 'rot3d') ||
       (tt === 'arrow' && tool.kind === 'arrow' && btn.dataset.arrow === tool.arrow) ||
       (tt === 'text' && tool.kind === 'text') ||
       (tt === 'bracket' && tool.kind === 'bracket') ||
