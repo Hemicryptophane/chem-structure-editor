@@ -501,8 +501,10 @@ const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-p
 function placeIcosahedron(c, variant) {
   if (variant === 'BBr') return placeB12Br12(c);
   const pts = icosaPoints(c, variant);
+  const kz = style.bondLength * (variant === 'B' ? 2.4 : 1);
   const ids = pts.map(q => {
     const a = addAtom(q.x, q.y, variant === 'B' ? 'B' : 'C');
+    a.z = q.depth * kz;   // 立体モデル用の奥行き
     if (variant === 'dot') { a.dot = true; a.depth = q.depth; a.color = BALL_BLUE; }
     if (variant === 'dot-solid') { a.dot = 'solid'; a.depth = q.depth; a.color = BALL_BLUE; }
     if (variant.startsWith('cute')) { a.dot = 'flat'; a.depth = q.depth; a.color = CUTE_COLORS[variant]; }
@@ -2746,3 +2748,12 @@ if (window.matchMedia('(pointer: coarse)').matches) {
 
 // テスト用に外から触れるようにしておく
 window.chemEditor = { get mol() { return mol; }, style, view, scale, undo, redo };
+
+// 立体モデル（ボール＆スティック／スフィア）: 選んでいる分子、なければ全部
+document.getElementById('model3d-btn').addEventListener('click', () => {
+  let ids = selectedAtomIds();
+  if (!ids.size) ids = new Set(mol.atoms.map(a => a.id));
+  const atoms = mol.atoms.filter(a => ids.has(a.id));
+  const bonds = mol.bonds.filter(b => ids.has(b.a) && ids.has(b.b));
+  Model3D.open(atoms, bonds, style.bondLength);
+});

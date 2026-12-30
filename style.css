@@ -309,3 +309,23 @@ main { position: relative; }
 /* スマホ: body 直下に移したメニューの入れ物（大きさゼロで、レイアウトに影響しない） */
 .toolbar.fly-portal { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: 0; margin: 0; border: 0; background: none; overflow: visible; z-index: 60; }
 .toolbar.fly-portal > div { position: static; display: block; }
+
+/* 立体モデルの画面 */
+.m3d-overlay { position: fixed; inset: 0; z-index: 200; background: rgba(20, 26, 38, .45); display: flex; align-items: center; justify-content: center; }
+.m3d-overlay[hidden] { display: none; }
+.m3d-panel { width: min(1000px, 94vw); height: min(720px, 90vh); background: #fff; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; }
+.m3d-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e3e6ec; flex-wrap: wrap; }
+.m3d-head button { height: 32px; padding: 0 12px; border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.m3d-head button.active { background: #e2ecff; border-color: #8fb0f0; color: #1747a6; }
+.m3d-modes { display: inline-flex; gap: 4px; }
+.m3d-h { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.m3d-spacer { flex: 1; }
+.m3d-stage { flex: 1; position: relative; background: #fff; }
+.m3d-stage svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.m3d-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #5b6475; font-size: 14px; }
+.m3d-msg[hidden] { display: none; }
+.m3d-foot { padding: 8px 14px; border-top: 1px solid #e3e6ec; font-size: 12px; color: #3a4252; display: flex; gap: 16px; flex-wrap: wrap; }
+.m3d-tip { color: #7a8293; }
+.tb-row { gap: 6px; }
+.tb-row .group { padding-right: 6px; }
+.fx-group button { padding: 0 6px; }
