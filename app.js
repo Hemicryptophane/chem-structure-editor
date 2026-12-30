@@ -1370,6 +1370,7 @@ function render() {
   document.getElementById('count').textContent =
     `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '') + (mol.texts.length ? `　テキスト ${mol.texts.length}` : '');
   updateFormulaBox();
+  updateBondPanel();
   document.getElementById('undo').disabled = !undoStack.length;
   document.getElementById('redo').disabled = !redoStack.length;
 }
@@ -2677,6 +2678,107 @@ function startAtomLabelEdit(atom) {
     const sel = window.getSelection();
     sel.selectAllChildren(inp);
   }, 0);
+}
+
+// =========================================================
+// 原子を 1 つ選んだとき: 結合の長さ（%）と角度（°）を数値で決めるパネル
+// =========================================================
+let bondPanel = null, bondPanelState = null;
+function updateBondPanel() {
+  const keys = [...selection];
+  const atom = keys.length === 1 && keys[0][0] === 'a' ? atomById(+keys[0].slice(1)) : null;
+  const nbs = atom ? bondsOf(atom.id).map(b => atomById(otherEnd(b, atom.id))).filter(Boolean) : [];
+  if (!atom || !nbs.length || tool.kind !== 'select' || drag || editing) {
+    if (bondPanel) bondPanel.hidden = true;
+    bondPanelState = null;
+    return;
+  }
+  if (!bondPanel) {
+    bondPanel = document.createElement('div');
+    bondPanel.className = 'bond-panel';
+    bondPanel.innerHTML = `
+      <div class="bp-row bp-ref"><span>基準の結合</span><select id="bp-ref"></select></div>
+      <div class="bp-row"><span>長さ</span><input id="bp-len" type="number" step="5" min="5"> %<button id="bp-len-std" title="標準の長さ（100%）に戻す">100%</button></div>
+      <div class="bp-row"><span id="bp-ang-label">角度</span><input id="bp-ang" type="number" step="1"> °<select id="bp-ang-ref"></select></div>
+      <div class="bp-hint">数値を入れて Enter で反映（長さは標準の何 % か）</div>`;
+    svg.parentElement.appendChild(bondPanel);
+    bondPanel.addEventListener('pointerdown', e => e.stopPropagation());
+    bondPanel.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); applyBondPanel(); }
+      if (e.key === 'Escape') { e.target.blur(); }
+    });
+    bondPanel.querySelector('#bp-len').addEventListener('change', applyBondPanel);
+    bondPanel.querySelector('#bp-ang').addEventListener('change', applyBondPanel);
+    bondPanel.querySelector('#bp-len-std').addEventListener('click', () => { bondPanel.querySelector('#bp-len').value = 100; applyBondPanel(); });
+    bondPanel.querySelector('#bp-ref').addEventListener('change', () => { bondPanelState.ref = +bondPanel.querySelector('#bp-ref').value; bondPanelState.angRef = null; fillBondPanel(true); });
+    bondPanel.querySelector('#bp-ang-ref').addEventListener('change', () => { bondPanelState.angRef = +bondPanel.querySelector('#bp-ang-ref').value; fillBondPanel(true); });
+  }
+  if (!bondPanelState || bondPanelState.atom !== atom.id) bondPanelState = { atom: atom.id, ref: nbs[0].id, angRef: null };
+  if (!nbs.some(n => n.id === bondPanelState.ref)) bondPanelState.ref = nbs[0].id;
+  bondPanel.hidden = false;
+  fillBondPanel(false);
+}
+const atomName = a => (isLabeled(a) ? a.el : 'C');
+function bondPanelGeom() {
+  const st = bondPanelState;
+  const a = atomById(st.atom), n = atomById(st.ref);
+  const others = bondsOf(n.id).map(b => atomById(otherEnd(b, n.id))).filter(o => o && o.id !== a.id);
+  if (st.angRef !== null && !others.some(o => o.id === st.angRef)) st.angRef = null;
+  if (st.angRef === null && others.length) st.angRef = others[0].id;
+  const m = st.angRef !== null ? atomById(st.angRef) : null;
+  return { a, n, m, others };
+}
+function fillBondPanel(force) {
+  const st = bondPanelState;
+  const { a, n, m, others } = bondPanelGeom();
+  const nbs = bondsOf(a.id).map(b => atomById(otherEnd(b, a.id))).filter(Boolean);
+  const refSel = bondPanel.querySelector('#bp-ref');
+  bondPanel.querySelector('.bp-ref').hidden = nbs.length < 2;
+  refSel.innerHTML = nbs.map((x, i) => `<option value="${x.id}">${atomName(a)}–${atomName(x)}（${i + 1}）</option>`).join('');
+  refSel.value = st.ref;
+  const angSel = bondPanel.querySelector('#bp-ang-ref');
+  angSel.hidden = others.length < 2;
+  angSel.innerHTML = others.map((x, i) => `<option value="${x.id}">${atomName(x)}（${i + 1}）との角</option>`).join('');
+  if (m) angSel.value = m.id;
+  bondPanel.querySelector('#bp-ang-label').textContent = m ? '結合角' : '向き';
+  bondPanel.querySelector('#bp-ang').title = m ? `${atomName(m)}–${atomName(n)}–${atomName(a)} の角度` : '右向きを 0°、反時計回りを＋とした向き';
+  const lenIn = bondPanel.querySelector('#bp-len'), angIn = bondPanel.querySelector('#bp-ang');
+  const len = dist(a, n) / style.bondLength * 100;
+  const dirA = Math.atan2(-(a.y - n.y), a.x - n.x);
+  let ang;
+  if (m) {
+    const dirM = Math.atan2(-(m.y - n.y), m.x - n.x);
+    ang = Math.abs(((dirA - dirM) * 180 / Math.PI + 540) % 360 - 180);
+  } else ang = ((dirA * 180 / Math.PI) + 360) % 360;
+  if (force || document.activeElement !== lenIn) lenIn.value = Math.round(len * 10) / 10;
+  if (force || document.activeElement !== angIn) angIn.value = Math.round(ang * 10) / 10;
+  // 原子の右下に置く
+  const k = scale(), r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
+  bondPanel.style.left = (r.left - mr.left + view.ox + a.x * k + 18) + 'px';
+  bondPanel.style.top = (r.top - mr.top + view.oy + a.y * k + 14) + 'px';
+}
+function applyBondPanel() {
+  if (!bondPanelState) return;
+  const { a, n, m } = bondPanelGeom();
+  const len = parseFloat(bondPanel.querySelector('#bp-len').value);
+  const ang = parseFloat(bondPanel.querySelector('#bp-ang').value);
+  if (!(len > 0) || Number.isNaN(ang)) return;
+  const L = style.bondLength * len / 100;
+  let dir;   // 数学の向き（y は上が＋）
+  if (m) {
+    const dirM = Math.atan2(-(m.y - n.y), m.x - n.x);
+    const dirA = Math.atan2(-(a.y - n.y), a.x - n.x);
+    // いまと同じ側（時計回り／反時計回り）に保つ
+    const side = Math.sin(dirA - dirM) >= 0 ? 1 : -1;
+    dir = dirM + side * ang * Math.PI / 180;
+  } else dir = ang * Math.PI / 180;
+  const nx = n.x + Math.cos(dir) * L, ny = n.y - Math.sin(dir) * L;
+  if (Math.abs(nx - a.x) < 1e-6 && Math.abs(ny - a.y) < 1e-6) return;
+  commit();
+  a.x = nx; a.y = ny;
+  changed();
+  fillBondPanel(true);
 }
 
 // =========================================================
