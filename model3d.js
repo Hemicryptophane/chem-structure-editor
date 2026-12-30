@@ -28,7 +28,12 @@ const Model3D = (() => {
   const isElement = s => /^[A-Z][a-z]?$/.test(s) && (s in VDW || s in CPK);
   const vdw = el => VDW[el] || 2.0;
   const cov = el => COV[el] || 0.8;
-  const col = el => CPK[el] || '#ff1493';
+  // 元素ごとの色は自分好みに変えられる（ブラウザに保存）
+  let custom = {};
+  try { custom = JSON.parse(localStorage.getItem('m3dColors') || '{}') || {}; } catch (e) { custom = {}; }
+  const saveCustom = () => { try { localStorage.setItem('m3dColors', JSON.stringify(custom)); } catch (e) { /* 保存できなくても続ける */ } };
+  const defCol = el => CPK[el] || '#ff1493';
+  const col = el => custom[el] || defCol(el);
 
   // よく使う略号を原子に展開する。最初の原子が構造式の原子の位置に来る。
   // [元素, つながる相手の番号, 結合次数]、ring は環を閉じる結合
@@ -329,6 +334,7 @@ const Model3D = (() => {
           <button id="m3d-svg" title="Illustrator で編集できる SVG">SVG</button>
           <button id="m3d-close" title="閉じる (Esc)">✕</button>
         </div>
+        <div class="m3d-colors"><span class="m3d-colors-label">色:</span><span id="m3d-chips"></span><button id="m3d-reset" title="すべての元素を標準の色（CPK 色）に戻す">標準の色に戻す</button></div>
         <div class="m3d-stage"><svg id="m3d-svg-el" xmlns="${NS}"></svg><div class="m3d-msg" hidden></div></div>
         <div class="m3d-foot"><span id="m3d-size"></span><span class="m3d-tip">ドラッグで回転・ホイール（2本指）で拡大縮小。原子の大きさはファンデルワールス半径、色は CPK 色です。</span></div>
       </div>`;
@@ -343,6 +349,7 @@ const Model3D = (() => {
     });
     wrap.querySelector('#m3d-h').addEventListener('change', e => { showH = e.target.checked; draw(); });
     wrap.querySelector('#m3d-png').addEventListener('click', savePng);
+    wrap.querySelector('#m3d-reset').addEventListener('click', () => { custom = {}; saveCustom(); buildChips(); draw(); });
     wrap.querySelector('#m3d-svg').addEventListener('click', saveSvg);
     let last = null;
     svg.addEventListener('pointerdown', e => { last = { x: e.clientX, y: e.clientY }; svg.setPointerCapture(e.pointerId); });
@@ -357,6 +364,30 @@ const Model3D = (() => {
     svg.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.2, Math.min(6, zoom * Math.exp(-e.deltaY * 0.002))); draw(); }, { passive: false });
     document.addEventListener('keydown', e => { if (ui && !ui.wrap.hidden && e.key === 'Escape') close(); });
     return { wrap, svg, msg: wrap.querySelector('.m3d-msg'), size: wrap.querySelector('#m3d-size') };
+  }
+  // 分子に含まれる元素ごとの色ボタン。押すと色を選べる
+  function buildChips() {
+    const box = ui.wrap.querySelector('#m3d-chips');
+    box.replaceChildren();
+    if (!model) return;
+    const els = [...new Set(model.atoms.map(a => a.el))].sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : a === 'H' ? -1 : b === 'H' ? 1 : a.localeCompare(b)));
+    for (const e of els) {
+      const lab = document.createElement('label');
+      lab.className = 'm3d-chip' + (custom[e] ? ' custom' : '');
+      lab.title = `${e} の色を変える` + (custom[e] ? '（変更済み）' : '（いまは標準の色）');
+      const dot = document.createElement('span');
+      dot.className = 'm3d-dot';
+      dot.style.background = col(e);
+      const name = document.createElement('span');
+      name.textContent = e;
+      const inp = document.createElement('input');
+      inp.type = 'color';
+      inp.value = col(e);
+      inp.addEventListener('input', () => { custom[e] = inp.value; dot.style.background = inp.value; lab.classList.add('custom'); draw(); });
+      inp.addEventListener('change', () => { saveCustom(); });
+      lab.append(dot, name, inp);
+      box.appendChild(lab);
+    }
   }
   function rot(axis, a) {
     const c = Math.cos(a), s = Math.sin(a);
@@ -393,7 +424,7 @@ const Model3D = (() => {
     const defs = el('defs', {}, svg);
     const grad = new Set();
     const g = elName => {
-      const id = 'm3d-' + elName;
+      const id = 'm3d-' + elName + '-' + col(elName).slice(1);
       if (!grad.has(id)) {
         grad.add(id);
         const c = col(elName);
@@ -491,6 +522,7 @@ const Model3D = (() => {
     }
     if (!model) { ui.msg.textContent = '原子がありません。構造式を描いてから押してください。'; return; }
     ui.msg.hidden = true;
+    buildChips();
     R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     zoom = 1;
     // 画面にスフィアモデルが収まる倍率を基準にする（モードを切り替えても同じ縮尺）
