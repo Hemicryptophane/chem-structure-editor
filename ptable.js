@@ -42,11 +42,12 @@ const PeriodicTable = (() => {
     grid.className = 'pt-grid';
     SYM.forEach((s, k) => {
       const z = k + 1;
+      if (z > 86) return;   // 第 7 周期（Fr 以降）は出さない
       const [r, c] = pos(z);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pt-cell pt-' + CAT(z);
-      b.style.gridRow = r + (r >= 8 ? 1 : 0);
+      b.style.gridRow = r === 8 ? 8 : r;   // ランタノイドは少しあけて 8 行目
       b.style.gridColumn = c;
       b.dataset.el = s;
       b.title = `${z} ${s}`;
@@ -55,7 +56,7 @@ const PeriodicTable = (() => {
     });
     const gap = document.createElement('div');
     gap.className = 'pt-gap';
-    gap.style.gridRow = 8;
+    gap.style.gridRow = 7;
     grid.appendChild(gap);
     pop.appendChild(grid);
     const hint = document.createElement('div');
