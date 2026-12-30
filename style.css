@@ -244,7 +244,7 @@ main { position: relative; }
 .toolbar { flex-direction: row; align-items: center; gap: 12px; }
 .tb-rows { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .brand { display: flex; flex-direction: column; align-items: center; text-decoration: none; color: #1d2330; padding-right: 12px; border-right: 1px solid #e3e6ec; }
-.brand img { height: 64px; width: auto; }
+.brand img { height: 61px; width: auto; }
 .brand span { font-weight: 700; font-size: 12px; letter-spacing: .3px; margin-top: -2px; }
 .brand:hover span { color: #1747a6; }
 @media (max-width: 1640px) {
