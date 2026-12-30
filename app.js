@@ -956,6 +956,22 @@ function drawAtomLabel(g, atom) {
     return s;
   };
 
+  // 上付き・下付きを自分で付けたラベル（例: Pt の右上に II）は、そのとおりに描く
+  if (atom.runs && atom.runsEl === atom.el) {
+    let cur = 0;
+    for (const r of atom.runs) {
+      const target = SCRIPT_OFFSET[r.v] * fs;
+      const attrs = { dy: target - cur };
+      if (r.v !== 'n') attrs['font-size'] = fs * 0.7;
+      el('tspan', attrs, text).textContent = r.t;
+      cur = target;
+    }
+    const head = (atom.runs[0].t.match(/^[A-Z][a-z]?/) || [atom.runs[0].t.slice(0, 1)])[0];
+    text.setAttribute('text-anchor', 'start');
+    text.setAttribute('x', atom.x - fs * (head.length * 0.33));
+    return text;
+  }
+
   // 略号（OMe, CO2Me, Ph など）: 数字は下付き。結合が右に出ているときは MeO のように並びを反転
   const tokens = atom.el.match(/[A-Z][a-z]?\d*|[^A-Z]+/g) || [atom.el];
   const isNick = !/^[A-Z][a-z]?$/.test(atom.el);
@@ -2552,9 +2568,13 @@ function startAtomLabelEdit(atom) {
   if (labelInput) { if (labelInput.bar) labelInput.bar.remove(); labelInput.remove(); }
   const k = scale();
   const r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
-  const inp = document.createElement('input');
+  // 上付き・下付きを使えるよう、ふつうの入力欄ではなく書式付きの入力欄にする
+  const inp = document.createElement('div');
   inp.className = 'atom-label-input';
-  inp.value = isLabeled(atom) ? atom.el : '';
+  inp.contentEditable = 'true';
+  inp.spellcheck = false;
+  if (atom.runs && atom.runsEl === atom.el) inp.innerHTML = runsToHtml(atom.runs.map(r => ({ t: r.t, v: r.v })));
+  else inp.textContent = isLabeled(atom) ? atom.el : '';
   inp.style.fontSize = Math.max(12, style.fontSize * k) + 'px';
   inp.style.left = (r.left - mr.left + view.ox + atom.x * k - 4) + 'px';
   inp.style.top = (r.top - mr.top + view.oy + atom.y * k - style.fontSize * k * 0.8) + 'px';
@@ -2564,7 +2584,7 @@ function startAtomLabelEdit(atom) {
   // 原子のラベル用の小さなバー（太字・斜体・文字色）
   const bar = document.createElement('div');
   bar.className = 'text-bar atom-label-bar';
-  bar.innerHTML = '<button data-afmt="bold" title="太字"><b>B</b> 太字</button><button data-afmt="italic" title="斜体"><i style="font-family:Georgia,serif">I</i> 斜体</button>'
+  bar.innerHTML = '<button data-ascript="sup" title="選んだ文字を上付きに（もう一度押すと元に戻る）">x<sup>2</sup> 上付き</button><button data-ascript="sub" title="選んだ文字を下付きに（もう一度押すと元に戻る）">x<sub>2</sub> 下付き</button><button data-afmt="bold" title="太字"><b>B</b> 太字</button><button data-afmt="italic" title="斜体"><i style="font-family:Georgia,serif">I</i> 斜体</button>'
     + '<label class="text-color-btn" title="ラベルの色（上の色ボタンでも変えられます）"><span>A</span> 文字色<input type="color"></label>';
   bar.style.left = inp.style.left;
   bar.style.top = (parseFloat(inp.style.top) - 40) + 'px';
@@ -2578,7 +2598,15 @@ function startAtomLabelEdit(atom) {
     bar.querySelector('input').value = a.color || '#000000';
   };
   syncBar();
-  for (const b of bar.querySelectorAll('button')) {
+  for (const b of bar.querySelectorAll('[data-ascript]')) {
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      inp.focus();
+      document.execCommand('styleWithCSS', false, false);
+      document.execCommand(b.dataset.ascript === 'sup' ? 'superscript' : 'subscript');
+    });
+  }
+  for (const b of bar.querySelectorAll('[data-afmt]')) {
     b.addEventListener('mousedown', e => e.preventDefault());
     b.addEventListener('click', () => {
       const a = atomById(atom.id);
@@ -2614,18 +2642,23 @@ function startAtomLabelEdit(atom) {
   const finish = ok => {
     if (done) return;
     done = true;
-    const v = inp.value;
+    const runs = htmlToRuns(inp).map(r => ({ t: r.t.replace(/\n/g, ''), v: r.v })).filter(r => r.t);
     bar.remove();
     inp.remove();
     labelInput = null;
     if (!ok) return;
-    const el = parseAtomLabel(v);
+    // 元素は上付き以外の文字から決める（Pt + 上付き II → Pt、N + H + 下付き 2 → N）
+    const scripted = runs.some(r => r.v !== 'n');
+    const el = parseAtomLabel(runs.filter(r => !scripted || r.v !== 'sup').map(r => r.t).join(''));
     const a = atomById(atom.id);
     if (!a) return;
     const newEl = el || 'C';
-    if (newEl === a.el) return;
+    const oldRuns = a.runs && a.runsEl === a.el ? JSON.stringify(a.runs) : '';
+    const newRuns = scripted ? JSON.stringify(runs) : '';
+    if (newEl === a.el && oldRuns === newRuns) return;
     commit();
     a.el = newEl;
+    if (scripted) { a.runs = runs; a.runsEl = newEl; } else { delete a.runs; delete a.runsEl; }
     changed();
   };
   inp.addEventListener('keydown', e => {
@@ -2640,7 +2673,11 @@ function startAtomLabelEdit(atom) {
     finish(true);
   }, 150));
   colIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp && !bar.contains(document.activeElement)) finish(true); }, 150));
-  setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  setTimeout(() => {
+    inp.focus();
+    const sel = window.getSelection();
+    sel.selectAllChildren(inp);
+  }, 0);
 }
 
 // =========================================================
