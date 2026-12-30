@@ -460,11 +460,15 @@ const Model3D = (() => {
       } else {
         const p = P.get(it.i), q = P.get(it.j), ai = model.atoms[it.i], aj = model.atoms[it.j];
         const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-        for (const [from, to, e] of [[p, m, ai.el], [m, q, aj.el]]) {
-          const c = col(e);
-          el('line', { x1: X(from), y1: Y(from), x2: X(to), y2: Y(to), stroke: shade(c, -0.35), 'stroke-width': stick * 2, 'stroke-linecap': 'round' }, svg);
-          el('line', { x1: X(from), y1: Y(from), x2: X(to), y2: Y(to), stroke: c, 'stroke-width': stick * 1.3, 'stroke-linecap': 'round' }, svg);
-          el('line', { x1: X(from), y1: Y(from), x2: X(to), y2: Y(to), stroke: shade(c, 0.6), 'stroke-width': stick * 0.45, 'stroke-linecap': 'round', transform: `translate(${-stick * 0.35} ${-stick * 0.35})` }, svg);
+        // 同じ色どうし（B–B、C–C など）は 1 本の棒。違う色は真ん中で色を分け、縁・本体・光を層ごとに描いて継ぎ目を出さない
+        const segs = col(ai.el) === col(aj.el) ? [[p, q, col(ai.el)]] : [[p, m, col(ai.el)], [m, q, col(aj.el)]];
+        const layers = [
+          c => ({ stroke: shade(c, -0.35), 'stroke-width': stick * 2 }),
+          c => ({ stroke: c, 'stroke-width': stick * 1.3 }),
+          c => ({ stroke: shade(c, 0.6), 'stroke-width': stick * 0.45, transform: `translate(${-stick * 0.35} ${-stick * 0.35})` }),
+        ];
+        for (const L of layers) for (const [from, to, c] of segs) {
+          el('line', { x1: X(from), y1: Y(from), x2: X(to), y2: Y(to), 'stroke-linecap': segs.length > 1 ? 'butt' : 'round', ...L(c) }, svg);
         }
       }
     }
