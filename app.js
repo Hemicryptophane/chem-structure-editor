@@ -1439,7 +1439,15 @@ svg.addEventListener('pointerdown', evt => {
 
   if (tool.kind === 'rot3d') {
     // 3D 回転: 選んでいる分子（なければ触った分子、それもなければ全部）を奥行きのある回転で回す
-    if (!selectedAtomIds().size) { if (!hit || (hit.type !== 'atom' && hit.type !== 'bond') || !selectConnectedAt(p)) { selection = new Set(mol.atoms.map(a => 'a' + a.id)); for (const b of mol.bonds) selection.add('b' + b.id); } }
+    // 選んでいるものがあればそれだけを回す。なければ、触った（いちばん近い）分子だけを一時的に選んで回す
+    drag.tempSel = !selectedAtomIds().size;
+    if (drag.tempSel) {
+      let near = null, nd = style.bondLength * 0.9;
+      for (const a of mol.atoms) { const d = dist(a, p); if (d < nd) { nd = d; near = a; } }
+      if (hit && (hit.type === 'atom' || hit.type === 'bond')) selectConnectedAt(p);
+      else if (near) selectConnectedAt({ x: near.x, y: near.y });
+      else { showToast('回したい分子の上でドラッグしてください（先に「選択」で選んだ部分だけを回すこともできます）'); drag = null; render(); return; }
+    }
     const atoms = [...selectedAtomIds()].map(atomById).filter(Boolean);
     if (atoms.length) {
       drag.mode = 'rot3d';
@@ -1602,6 +1610,7 @@ svg.addEventListener('pointerup', evt => {
     for (const [a, t] of pairs) mergeAtoms(a, t);
     if (pairs.length) { pruneFills(); showToast('つなげました'); }
   }
+  if (d.mode === 'rot3d' && d.tempSel) selection.clear();   // 一時的に選んだものは外す
   if (d.mode === 'move' || d.mode === 'rotate' || d.mode === 'scale' || d.mode === 'rot3d') {
     if (d.didMove) { undoStack.push(d.before); redoStack.length = 0; changed(); }
     else render();
@@ -2003,7 +2012,7 @@ const HINTS = {
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
   fill: '環の内側をクリックで塗りつぶし（先に色と装飾を選ぶ）。同じ色でもう一度クリックすると塗りを消す。',
   select: 'クリックで選択、ダブルクリックで分子全体を選択、ドラッグで移動（原子を別の原子に重ねて離すと、つながって結合ができる）。上の丸いハンドルで回転（15°刻み）、右下の四角いハンドルで拡大縮小（5%刻み）。Shiftで自由に。Deleteで削除。',
-  rot3d: '3D 回転: 分子の上でドラッグすると立体的に回る（横に動かすと左右に、縦に動かすと前後に傾く）。先に選んだものだけ回すこともできる。Shift で 15° 刻み。',
+  rot3d: '3D 回転: 先に「選択」で選んだ部分だけが回る。何も選んでいなければ、ドラッグを始めた分子だけが回る（横に動かすと左右に、縦に動かすと前後に傾く）。Shift で 15° 刻み。',
   erase: '原子・結合・矢印・テキスト・括弧・丸をクリックで削除。',
   shape: '中心からドラッグして丸を描く（クリックで小さい丸）。色はツールバーの色で選択。選択して「前面へ」「背面へ」で構造式の前後を切り替え。',
   bracket: 'ドラッグで囲んだ範囲に [ ] を描く（クリックで標準の大きさ）。右下の n はテキストなので、テキストツールでクリックして書き換えられます。',
