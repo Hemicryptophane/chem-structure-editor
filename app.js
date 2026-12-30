@@ -2274,7 +2274,7 @@ function applyTextColor(color) {
   document.execCommand('foreColor', false, color);
   document.execCommand('styleWithCSS', false, false);
   const tc = document.getElementById('text-color');
-  if (tc) tc.value = color;
+  if (tc) tc.dataset.color = color;
 }
 // 太字・斜体の切り替え（選んだ文字、またはこれから打つ文字）
 function toggleFormat(cmd) {
@@ -2289,14 +2289,15 @@ for (const b of textBar.querySelectorAll('[data-script]')) b.addEventListener('c
 for (const b of textBar.querySelectorAll('[data-fmt]')) b.addEventListener('click', () => toggleFormat(b.dataset.fmt));
 // 入力中に色ボタンを押しても入力欄から抜けないようにする（選んだ文字の色を変えるため）
 document.addEventListener('mousedown', e => {
-  if ((editing || labelInput) && e.target.closest && e.target.closest('.swatch, .fly-face, .fly-caret') && !e.target.closest('#text-bar')) e.preventDefault();
+  if ((editing || labelInput) && e.target.closest && e.target.closest('.swatch, .fly-face, .fly-caret, .color-pal-btn') && !e.target.closest('#text-bar')) e.preventDefault();
 }, true);
 {
   const tc = document.getElementById('text-color');
-  if (tc) {
-    tc.addEventListener('input', () => applyTextColor(tc.value));
-    tc.addEventListener('change', () => refocusEditor());
-  }
+  if (tc) tc.addEventListener('click', () => ColorPalette.open(tc, tc.dataset.color || '#000000', (c, preview) => { if (!preview) applyTextColor(c); }));
+}
+{
+  const pb = document.getElementById('color-pal-btn');
+  pb.addEventListener('click', () => ColorPalette.open(pb, tool.color, (c, preview) => { if (!preview) applyColor(c); }));
 }
 textEditor.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); finishTextEdit(); return; }
@@ -2315,7 +2316,7 @@ textEditor.addEventListener('blur', () => {
   // ツールバーのボタンを押したときはフォーカスが戻るので、少し待ってから確定
   setTimeout(() => {
     const ae = document.activeElement;
-    if (editing && ae !== textEditor && !textBar.contains(ae) && !(ae && ae.id === 'color-input')) finishTextEdit();
+    if (editing && ae !== textEditor && !textBar.contains(ae) && !(ae && ae.id === 'color-input') && !ColorPalette.contains(ae)) finishTextEdit();
   }, 150);
 });
 
@@ -2585,7 +2586,7 @@ function startAtomLabelEdit(atom) {
   const bar = document.createElement('div');
   bar.className = 'text-bar atom-label-bar';
   bar.innerHTML = '<button data-ascript="sup" title="選んだ文字を上付きに（もう一度押すと元に戻る）">x<sup>2</sup> 上付き</button><button data-ascript="sub" title="選んだ文字を下付きに（もう一度押すと元に戻る）">x<sub>2</sub> 下付き</button><button data-afmt="bold" title="太字"><b>B</b> 太字</button><button data-afmt="italic" title="斜体"><i style="font-family:Georgia,serif">I</i> 斜体</button>'
-    + '<label class="text-color-btn" title="ラベルの色（上の色ボタンでも変えられます）"><span>A</span> 文字色<input type="color"></label>';
+    + '<button class="text-color-btn" data-acolor="1" title="ラベルの色（パレットから選ぶ。上の色ボタンでも変えられます）"><span>A</span> 文字色</button>';
   bar.style.left = inp.style.left;
   bar.style.top = (parseFloat(inp.style.top) - 40) + 'px';
   svg.parentElement.appendChild(bar);
@@ -2595,7 +2596,6 @@ function startAtomLabelEdit(atom) {
     if (!a) return;
     bar.querySelector('[data-afmt=bold]').classList.toggle('active', !!a.bold);
     bar.querySelector('[data-afmt=italic]').classList.toggle('active', !!a.italic);
-    bar.querySelector('input').value = a.color || '#000000';
   };
   syncBar();
   for (const b of bar.querySelectorAll('[data-ascript]')) {
@@ -2619,16 +2619,12 @@ function startAtomLabelEdit(atom) {
       inp.focus();
     });
   }
-  const colIn = bar.querySelector('input');
-  let colorCommitted = false;
-  colIn.addEventListener('input', () => {
+  const colBtn = bar.querySelector('[data-acolor]');
+  colBtn.addEventListener('mousedown', e => e.preventDefault());
+  colBtn.addEventListener('click', () => {
     const a = atomById(atom.id);
-    if (!a) return;
-    if (!colorCommitted) { commit(); colorCommitted = true; }
-    if (colIn.value.toLowerCase() === '#000000') delete a.color; else a.color = colIn.value;
-    changed();
+    ColorPalette.open(colBtn, (a && a.color) || '#000000', (c, preview) => { if (!preview) inp.setLabelColor(c); });
   });
-  colIn.addEventListener('change', () => { colorCommitted = false; inp.focus(); });
   inp.setLabelColor = color => {
     const a = atomById(atom.id);
     if (!a) return;
@@ -2669,10 +2665,13 @@ function startAtomLabelEdit(atom) {
   // バーの色を選んでいる間は閉じない
   inp.addEventListener('blur', () => setTimeout(() => {
     const ae = document.activeElement;
-    if (ae && (bar.contains(ae) || ae.id === 'color-input')) return;
+    if (ae && (bar.contains(ae) || ae.id === 'color-input' || ColorPalette.contains(ae))) {
+      // パレットの「その他の色」から戻ったら閉じられるように
+      ae.addEventListener('blur', () => setTimeout(() => { const b = document.activeElement; if (b !== inp && !bar.contains(b) && !ColorPalette.contains(b)) finish(true); }, 150), { once: true });
+      return;
+    }
     finish(true);
   }, 150));
-  colIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp && !bar.contains(document.activeElement)) finish(true); }, 150));
   setTimeout(() => {
     inp.focus();
     const sel = window.getSelection();

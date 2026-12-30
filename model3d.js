@@ -382,7 +382,8 @@ const Model3D = (() => {
     if (!model) return;
     const els = [...new Set(model.atoms.map(a => a.el))].sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : a === 'H' ? -1 : b === 'H' ? 1 : a.localeCompare(b)));
     for (const e of els) {
-      const lab = document.createElement('label');
+      const lab = document.createElement('button');
+      lab.type = 'button';
       lab.className = 'm3d-chip' + (custom[e] ? ' custom' : '');
       lab.title = `${e} の色を変える` + (custom[e] ? '（変更済み）' : '（いまは標準の色）');
       const dot = document.createElement('span');
@@ -390,12 +391,14 @@ const Model3D = (() => {
       dot.style.background = col(e);
       const name = document.createElement('span');
       name.textContent = e;
-      const inp = document.createElement('input');
-      inp.type = 'color';
-      inp.value = col(e);
-      inp.addEventListener('input', () => { custom[e] = inp.value; dot.style.background = inp.value; lab.classList.add('custom'); draw(); });
-      inp.addEventListener('change', () => { saveCustom(); });
-      lab.append(dot, name, inp);
+      lab.addEventListener('click', () => ColorPalette.open(lab, col(e), (c, preview) => {
+        custom[e] = c;
+        dot.style.background = c;
+        lab.classList.add('custom');
+        draw();
+        if (!preview) saveCustom();
+      }));
+      lab.append(dot, name);
       box.appendChild(lab);
     }
   }
@@ -458,8 +461,13 @@ const Model3D = (() => {
         const p = P.get(it.a.i);
         el('circle', { cx: X(p), cy: Y(p), r: ballR(it.a.el), fill: g(it.a.el), stroke: shade(col(it.a.el), -0.55), 'stroke-width': Math.max(0.4, sc * 0.015), 'stroke-opacity': 0.5 }, svg);
       } else {
-        const p = P.get(it.i), q = P.get(it.j), ai = model.atoms[it.i], aj = model.atoms[it.j];
-        const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        const pc = P.get(it.i), qc = P.get(it.j), ai = model.atoms[it.i], aj = model.atoms[it.j];
+        // 棒は球の表面から出す（球の中に入っている部分まで描くと、奥の球が透けて見える）
+        const d3 = [qc[0] - pc[0], qc[1] - pc[1], qc[2] - pc[2]];
+        const L3 = Math.hypot(...d3) || 1;
+        const ri = Math.min(ballR(ai.el) / sc * 0.97, L3 * 0.45), rj = Math.min(ballR(aj.el) / sc * 0.97, L3 * 0.45);
+        const p = pc.map((v, k) => v + d3[k] / L3 * ri), q = qc.map((v, k) => v - d3[k] / L3 * rj);
+        const m = [(pc[0] + qc[0]) / 2, (pc[1] + qc[1]) / 2];
         // 同じ色どうし（B–B、C–C など）は 1 本の棒。違う色は真ん中で色を分け、縁・本体・光を層ごとに描いて継ぎ目を出さない
         const segs = col(ai.el) === col(aj.el) ? [[p, q, col(ai.el)]] : [[p, m, col(ai.el)], [m, q, col(aj.el)]];
         const layers = [
