@@ -363,3 +363,4 @@ main { position: relative; }
 .cp-more:hover { background: #f2f6ff; }
 .cp-more input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .toolbar button.color-pal-btn, button.color-pal-btn { width: 26px !important; height: 26px !important; min-width: 0 !important; padding: 0 !important; align-self: center; border: 1px solid #cfd5e0 !important; border-radius: 6px; cursor: pointer; background: conic-gradient(#f44336, #ffeb3b, #4caf50, #00bcd4, #2196f3, #9c27b0, #f44336) !important; }
+.m3d-icon { width: 28px; height: 28px; display: block; margin: -2px; }
