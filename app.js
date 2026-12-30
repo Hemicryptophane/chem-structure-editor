@@ -1402,6 +1402,7 @@ function render() {
     `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '') + (mol.texts.length ? `　テキスト ${mol.texts.length}` : '');
   updateFormulaBox();
   updateBondPanel();
+  updateArrowPanel();
   {
     const fsel = document.getElementById('font-family');
     if (fsel && document.activeElement !== fsel && !editing) {
@@ -2764,6 +2765,40 @@ function startAtomLabelEdit(atom) {
 // 原子を 1 つ選んだとき: 結合の長さ（%）と角度（°）を数値で決めるパネル
 // =========================================================
 let bondPanel = null, bondPanelState = null;
+// 矢印をクリック（選択）したら、その場で太さを選べる小さなパネル
+let arrowPanel = null;
+const ARROW_WIDTHS = [[1, '標準'], [1.5, '1.5 倍'], [2, '2 倍'], [3, '3 倍']];
+function updateArrowPanel() {
+  const keys = [...selection];
+  const arrows = keys.length && keys.every(k => k[0] === 'w') ? keys.map(k => arrowById(+k.slice(1))).filter(Boolean) : [];
+  if (!arrows.length || drag || editing) { if (arrowPanel) arrowPanel.hidden = true; return; }
+  if (!arrowPanel) {
+    arrowPanel = document.createElement('div');
+    arrowPanel.className = 'bond-panel arrow-panel';
+    arrowPanel.innerHTML = '<div class="bp-row"><span>矢印の太さ</span>' +
+      ARROW_WIDTHS.map(([f, n]) => `<button data-apw="${f}" title="矢印の太さ: ${n}">${n}</button>`).join('') + '</div>';
+    svg.parentElement.appendChild(arrowPanel);
+    arrowPanel.addEventListener('pointerdown', e => e.stopPropagation());
+    for (const b of arrowPanel.querySelectorAll('[data-apw]')) b.addEventListener('click', () => {
+      const f = +b.dataset.apw;
+      const sel = [...selection].filter(k => k[0] === 'w').map(k => arrowById(+k.slice(1))).filter(Boolean);
+      if (!sel.length) return;
+      commit();
+      for (const ar of sel) { if (f === 1) delete ar.w; else ar.w = f; }
+      changed();
+    });
+  }
+  arrowPanel.hidden = false;
+  const cur = arrows[0].w || 1;
+  for (const b of arrowPanel.querySelectorAll('[data-apw]')) b.classList.toggle('active', +b.dataset.apw === cur && arrows.every(a => (a.w || 1) === cur));
+  let maxY = -Infinity, sx = 0;
+  for (const ar of arrows) for (const q of [ar.p1, ar.p2]) { if (q.y > maxY) maxY = q.y; }
+  for (const ar of arrows) sx += (ar.p1.x + ar.p2.x) / 2;
+  sx /= arrows.length;
+  const k = scale(), r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
+  arrowPanel.style.left = Math.max(4, r.left - mr.left + view.ox + sx * k - 130) + 'px';
+  arrowPanel.style.top = (r.top - mr.top + view.oy + maxY * k + 22) + 'px';
+}
 function updateBondPanel() {
   const keys = [...selection];
   const atom = keys.length === 1 && keys[0][0] === 'a' ? atomById(+keys[0].slice(1)) : null;
