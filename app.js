@@ -78,6 +78,7 @@ let scaleHandle = null;      // 拡大縮小ハンドルの位置
 let textBoxes = new Map();   // テキストの表示範囲（当たり判定用）
 let editing = null;          // 入力中のテキスト { id, isNew }
 let editing_sizeChanged = false;
+let editing_pendingFont = null;
 let editing_pendingSize = null;
 
 const svg = document.getElementById('canvas');
@@ -96,6 +97,20 @@ const bracketById = id => mol.brackets.find(b => b.id === id);
 const shapeById = id => mol.shapes.find(s => s.id === id);
 const fillById = id => mol.fills.find(f => f.id === id);
 const findBond = (a, b) => mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+
+// フォント: 図全体（mol.font）と、テキストごと（t.font）。基本は Arial
+const FONTS = {
+  'Arial': 'Arial, Helvetica, sans-serif',
+  'Helvetica': 'Helvetica, Arial, sans-serif',
+  'Times New Roman': '"Times New Roman", Times, serif',
+  'Georgia': 'Georgia, "Times New Roman", serif',
+  'Verdana': 'Verdana, Arial, sans-serif',
+  'Courier New': '"Courier New", Courier, monospace',
+  'Hiragino Sans': '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif',
+  'Hiragino Mincho ProN': '"Hiragino Mincho ProN", "Yu Mincho", serif',
+};
+const docFont = () => FONTS[mol.font] || FONTS.Arial;
+const textFont = t => FONTS[(t && t.font) || mol.font] || FONTS.Arial;
 
 function addAtom(x, y, el = 'C') {
   const atom = { id: nextId++, x, y, el };
@@ -945,7 +960,7 @@ function drawAtomLabel(g, atom) {
   const text = el('text', {
     class: 'atom-label',
     'font-size': fs,
-    'font-family': style.fontFamily,
+    'font-family': docFont(),
     y: atom.y + fs * 0.35,
   }, g);
   if (atom.bold) text.setAttribute('font-weight', 'bold');
@@ -1046,7 +1061,7 @@ function drawCharge(g, atom, labelEl) {
     y = atom.y + Math.sin(best) * r + fs * 0.3;
   }
   const t = el('text', {
-    class: 'atom-label charge', x, y, 'font-size': fs * 0.85, 'font-family': style.fontFamily,
+    class: 'atom-label charge', x, y, 'font-size': fs * 0.85, 'font-family': docFont(),
   }, g);
   t.textContent = str;
 }
@@ -1128,7 +1143,7 @@ function drawText(g, t) {
   lines.forEach((runs, i) => {
     const text = el('text', {
       class: 'free-text', x: t.x, y: t.y + i * fs * 1.2,
-      'font-size': fs, 'font-family': style.fontFamily,
+      'font-size': fs, 'font-family': textFont(t),
     }, grp);
     let cur = 0;
     for (const r of runs) {
@@ -1387,6 +1402,13 @@ function render() {
     `原子 ${mol.atoms.length}　結合 ${mol.bonds.length}` + (mol.arrows.length ? `　矢印 ${mol.arrows.length}` : '') + (mol.texts.length ? `　テキスト ${mol.texts.length}` : '');
   updateFormulaBox();
   updateBondPanel();
+  {
+    const fsel = document.getElementById('font-family');
+    if (fsel && document.activeElement !== fsel && !editing) {
+      const ts = [...selection].filter(k => k[0] === 't').map(k => textById(+k.slice(1))).filter(Boolean);
+      fsel.value = (ts.length === 1 && ts[0].font) || mol.font || 'Arial';
+    }
+  }
   document.getElementById('undo').disabled = !undoStack.length;
   document.getElementById('redo').disabled = !redoStack.length;
 }
@@ -2199,7 +2221,9 @@ function htmlToRuns(root) {
 function startTextEdit(t, isNew) {
   if (!t) return;
   editing_pendingSize = null;
+  editing_pendingFont = null;
   editing_sizeChanged = false;
+  document.getElementById('font-family').value = t.font || mol.font || 'Arial';
   document.getElementById('font-size').value = t.size || style.fontSize;
   document.getElementById('font-size-main').value = t.size || style.fontSize;
   editing = { id: t.id, isNew, obj: t };
@@ -2211,7 +2235,7 @@ function startTextEdit(t, isNew) {
   const k = scale();
   const fsPx = (t.size || style.fontSize) * k;
   textEditor.style.fontSize = fsPx + 'px';
-  textEditor.style.fontFamily = style.fontFamily;
+  textEditor.style.fontFamily = textFont(t);
   textEditor.style.left = (r.left - mr.left + view.ox + t.x * k - 3) + 'px';
   textEditor.style.top = (r.top - mr.top + view.oy + t.y * k - fsPx * 1.02 - 2) + 'px';
   textEditor.innerHTML = runsToHtml(t.runs);
@@ -2258,10 +2282,10 @@ function finishTextEdit(cancel = false) {
   const changedText = JSON.stringify(runs) !== JSON.stringify(obj.runs) || editing_sizeChanged;
   editing_sizeChanged = false;
   if (isNew) {
-    if (!empty && !cancel) { commit(); obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; mol.texts.push(obj); changed(); return; }
+    if (!empty && !cancel) { commit(); obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; if (editing_pendingFont) obj.font = editing_pendingFont; mol.texts.push(obj); changed(); return; }
   } else if (changedText) {
     commit();
-    if (empty) deleteText(obj.id); else { obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; }
+    if (empty) deleteText(obj.id); else { obj.runs = runs; if (editing_pendingSize) obj.size = editing_pendingSize; if (editing_pendingFont) obj.font = editing_pendingFont; }
     changed();
     return;
   }
@@ -2339,7 +2363,7 @@ textEditor.addEventListener('blur', () => {
   // ツールバーのボタンを押したときはフォーカスが戻るので、少し待ってから確定
   setTimeout(() => {
     const ae = document.activeElement;
-    if (editing && ae !== textEditor && !textBar.contains(ae) && !(ae && ae.id === 'color-input') && !ColorPalette.contains(ae)) finishTextEdit();
+    if (editing && ae !== textEditor && !textBar.contains(ae) && !(ae && (ae.id === 'color-input' || ae.id === 'font-family')) && !ColorPalette.contains(ae)) finishTextEdit();
   }, 150);
 });
 
@@ -2392,6 +2416,26 @@ for (const sw of document.querySelectorAll('.swatch[data-color]')) {
   sw.addEventListener('click', () => applyColor(sw.dataset.color));
 }
 document.getElementById('color-input').addEventListener('change', e => applyColor(e.target.value));
+// フォント: 入力中のテキスト → そのテキスト、テキストを選んでいる → そのテキスト、何も選んでいない → 図全体
+document.getElementById('font-family').addEventListener('change', e => {
+  const f = e.target.value;
+  if (editing) {
+    editing_pendingFont = f;
+    editing_sizeChanged = true;
+    textEditor.style.fontFamily = FONTS[f];
+    refocusEditor();
+    return;
+  }
+  const texts = [...selection].filter(k => k[0] === 't').map(k => textById(+k.slice(1))).filter(Boolean);
+  commit();
+  if (texts.length) { for (const t of texts) t.font = f; showToast(`選んだテキストのフォント: ${f}`); }
+  else {
+    mol.font = f;
+    for (const t of mol.texts) delete t.font;   // 図全体をそろえる
+    showToast(`図全体のフォント: ${f}（原子の記号とテキスト）`);
+  }
+  changed();
+});
 {
   const pb = document.getElementById('ptable-btn');
   pb.addEventListener('click', () => PeriodicTable.open(pb, tool.kind === 'atom' ? tool.el : null, el => setTool({ kind: 'atom', el })));

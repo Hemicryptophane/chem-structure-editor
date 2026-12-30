@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>BoronDraw</title>
   <meta name="claude:search" content="BoronDraw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="icon" type="image/png" href="favicon.png?v=81">
-  <link rel="stylesheet" href="style.css?v=81">
+  <link rel="icon" type="image/png" href="favicon.png?v=82">
+  <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
-  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=81" alt="BoronDraw"></a>
+  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=82" alt="BoronDraw"></a>
   <div class="tb-rows">
   <div class="tb-row">
     <div class="group history" aria-label="履歴">
@@ -25,7 +25,8 @@
       </div>
     <div class="group" aria-label="テキスト">
       <button data-tool="text" title="テキスト (T)"><b>T</b></button>
-      <label class="fs-main" title="文字の大きさ（pt）。選択中のテキストと、これから書くテキストに使われます">文字<input id="font-size-main" type="number" min="4" max="72" step="0.5" value="10">pt</label>
+      <label class="fs-main" title="文字の大きさ（pt）。選択中のテキストと、これから書くテキストに使われます"><input id="font-size-main" type="number" min="4" max="72" step="0.5" value="10">pt</label>
+      <select id="font-family" class="font-select" title="フォント。テキストを選んでいればそのテキスト、何も選んでいなければ図全体（原子の記号も）に使われます"><option value="Arial">Arial</option><option value="Helvetica">Helvetica</option><option value="Times New Roman">Times New Roman</option><option value="Georgia">Georgia</option><option value="Verdana">Verdana</option><option value="Courier New">Courier New</option><option value="Hiragino Sans">ヒラギノ角ゴ</option><option value="Hiragino Mincho ProN">ヒラギノ明朝</option></select>
     </div>
     <div class="group" aria-label="原子">
       <button data-tool="atom" data-el="C">C</button>
@@ -144,15 +145,15 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=81"></script>
-  <script src="cdx-export.js?v=81"></script>
-  <script src="formula.js?v=81"></script>
-  <script src="export.js?v=81"></script>
-  <script src="ptable.js?v=81"></script>
-  <script src="palette.js?v=81"></script>
-  <script src="flyout.js?v=81"></script>
-  <script src="struct-io.js?v=81"></script>
-  <script src="model3d.js?v=81"></script>
-  <script src="app.js?v=81"></script>
+  <script src="cdx-import.js?v=82"></script>
+  <script src="cdx-export.js?v=82"></script>
+  <script src="formula.js?v=82"></script>
+  <script src="export.js?v=82"></script>
+  <script src="ptable.js?v=82"></script>
+  <script src="palette.js?v=82"></script>
+  <script src="flyout.js?v=82"></script>
+  <script src="struct-io.js?v=82"></script>
+  <script src="model3d.js?v=82"></script>
+  <script src="app.js?v=82"></script>
 </body>
 </html>

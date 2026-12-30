@@ -271,7 +271,7 @@
     writeProp(0x081A, val.i16(3)); writeProp(0x081C, val.i16(Math.round(fs * 20))); writeProp(0x081E, val.i16(0x60));
     writeProp(0x081B, val.i16(3)); writeProp(0x081D, val.i16(Math.round(fs * 20)));
     // フォント表: Windows, Arial (id 3, Latin-1)
-    const name = encode(style.fontFamily && !/[^\x20-\x7e]/.test(style.fontFamily) ? style.fontFamily.split(',')[0].replace(/['"]/g, '').trim() : 'Arial');
+    const name = encode(mol.font && !/[^\x20-\x7e]/.test(mol.font) ? mol.font : 'Arial');
     writeProp(0x0100, [...val.i16(1), ...val.i16(1), ...val.i16(3), ...val.i16(1252), ...val.i16(name.length), ...name]);
     // 色の表
     const ct = [...val.i16(colors.length)];

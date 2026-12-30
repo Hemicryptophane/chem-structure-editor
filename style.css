@@ -387,3 +387,4 @@ main { position: relative; }
 .pt-nm { background: #e3f0ff; } .pt-hal { background: #e4f6e4; } .pt-ng { background: #f1e6fa; } .pt-md { background: #e8f3d8; }
 .pt-alk { background: #ffe3e0; } .pt-ae { background: #ffeedd; } .pt-tm { background: #fff6d6; } .pt-pm { background: #e9edf2; } .pt-f { background: #fde7f1; }
 .pt-hint { margin-top: 8px; font-size: 12px; color: #5b6475; }
+.toolbar select.font-select, .font-select { width: 96px !important; min-width: 0 !important; height: 26px; max-width: 96px; margin-left: 4px; border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; font: 12px -apple-system, sans-serif; color: #2a3140; }
