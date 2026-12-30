@@ -57,8 +57,10 @@ window.placeMenu = (menu, anchor) => {
     }
     box.append(face, caret, menu);
     let current = items.find(b => b.dataset.default) || items[0];
+    const fixedFace = box.dataset.face;   // 表のボタンを決まった文字にする（例: 整列）
     const show = () => {
-      face.innerHTML = current.innerHTML;
+      if (fixedFace) face.textContent = fixedFace;
+      else face.innerHTML = current.innerHTML;
       if (current.classList.contains('swatch')) {
         // 色のまとめボタン: 表のボタンも今の色の丸にする
         face.classList.add('swatch');
@@ -71,6 +73,7 @@ window.placeMenu = (menu, anchor) => {
     face.addEventListener('click', () => {
       // 指で操作しているとき: 選択中のボタンをもう一度タップすると一覧が開く（▾ が小さくて押しにくいため）
       if (window.lastPointerTouch && face.classList.contains('active') && menu.hidden) { caret.click(); return; }
+      if (fixedFace) { caret.click(); return; }   // 文字のボタンは押すと一覧を開く
       current.click();
     });
     caret.addEventListener('click', e => {
