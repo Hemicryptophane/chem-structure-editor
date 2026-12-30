@@ -202,7 +202,16 @@
     }
 
     // 矢印
+    // 2 本の完全な矢印の平衡は、ChemDraw では 2 本の矢印として書く
+    const arrowList = [];
     for (const ar of mol.arrows || []) {
+      if (ar.kind !== 'equil-full') { arrowList.push(ar); continue; }
+      const d = Math.hypot(ar.p2.x - ar.p1.x, ar.p2.y - ar.p1.y) || 1;
+      const nx = -(ar.p2.y - ar.p1.y) / d, ny = (ar.p2.x - ar.p1.x) / d, g = style.arrowGap * 2.4;
+      const o = (p, s) => ({ x: p.x + nx * s, y: p.y + ny * s });
+      arrowList.push({ ...ar, kind: 'reaction', p1: o(ar.p1, -g), p2: o(ar.p2, -g) }, { ...ar, kind: 'reaction', p1: o(ar.p2, g), p2: o(ar.p1, g) });
+    }
+    for (const ar of arrowList) {
       allPts.push(ar.p1, ar.p2);
       const props = [
         P(0x000A, val.i16(z++)),
@@ -220,6 +229,7 @@
         props.push(P(0x0A2F, val.i16(1)), P(0x0A35, val.i16(2)));
       }
       if (ar.color) props.push(P(0x0301, val.i16(colorIndex(ar.color))));
+      if (ar.w && ar.w !== 1) props.push(P(0x0807, coord(style.lineWidth * ar.w)));
       objects.push({ tag: 0x8021, props });
     }
 

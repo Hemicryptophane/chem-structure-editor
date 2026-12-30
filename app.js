@@ -130,6 +130,7 @@ function deleteBond(id) {
 
 function addArrow(p1, p2, kind) {
   const ar = { id: nextId++, kind, p1: { x: p1.x, y: p1.y }, p2: { x: p2.x, y: p2.y } };
+  if (tool.arrowWidth && tool.arrowWidth !== 1) ar.w = tool.arrowWidth;
   mol.arrows.push(ar);
   return ar;
 }
@@ -1056,15 +1057,30 @@ function drawArrow(g, ar, cls) {
   const len = dist(p1, p2) || 1;
   const ux = (p2.x - p1.x) / len, uy = (p2.y - p1.y) / len;
   const nx = -uy, ny = ux;
-  const w = style.lineWidth;
-  const L = style.arrowHeadLength, W = style.arrowHeadHalfWidth, C = L * style.arrowHeadCenter;
+  // 太さ: ar.w 倍（線は w 倍、矢じりは少し控えめに大きくする）
+  const fw = ar.w || 1, fh = Math.pow(fw, 0.7);
+  const w = style.lineWidth * fw;
+  const L = style.arrowHeadLength * fh, W = style.arrowHeadHalfWidth * fh, C = L * style.arrowHeadCenter;
   const at = (base, along, side) => ({ x: base.x + ux * along + nx * side, y: base.y + uy * along + ny * side });
   const pt = q => `${q.x} ${q.y}`;
   const grp = el('g', { class: cls || 'arrow', ...colorAttrs(ar) }, g);
   const line = (a, b) => el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-width': w }, grp);
 
+  if (ar.kind === 'equil-full') {
+    // 2 本の完全な矢印（上は右向き、下は左向き）
+    const gap = Math.max(style.arrowGap * 2.4, W * 1.9);
+    const full = (a, b) => {
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1, vx = (b.x - a.x) / d, vy = (b.y - a.y) / d;
+      const q = (along, side) => ({ x: b.x + vx * along - vy * side, y: b.y + vy * along + vx * side });
+      line(a, q(-C, 0));
+      el('path', { d: `M ${pt(b)} L ${pt(q(-L, W))} L ${pt(q(-C, 0))} L ${pt(q(-L, -W))} Z`, 'stroke-width': w / 2 }, grp);
+    };
+    full(at(p1, 0, -gap), at(p2, 0, -gap));
+    full(at(p2, 0, gap), at(p1, 0, gap));
+    return;
+  }
   if (ar.kind === 'equilibrium') {
-    const gap = style.arrowGap;
+    const gap = style.arrowGap * Math.max(1, fw * 0.8);
     // 上の線: 右向き、頭は外側（上）だけの半矢じり
     const a1 = at(p1, 0, -gap), b1 = at(p2, 0, -gap);
     line(a1, at(b1, -C * 0.5, 0));
@@ -1600,7 +1616,7 @@ svg.addEventListener('pointermove', evt => {
     drag.bracketPreview = { p1: drag.start, p2: p };
     render();
   } else if (drag.mode === 'arrow' && drag.moved) {
-    drag.arrowPreview = { kind: tool.arrow, p1: drag.start, p2: arrowEndFromDrag(drag.start, p, evt.shiftKey) };
+    drag.arrowPreview = { kind: tool.arrow, w: tool.arrowWidth, p1: drag.start, p2: arrowEndFromDrag(drag.start, p, evt.shiftKey) };
     render();
   } else if (drag.mode === 'bond' && drag.moved && (!drag.hit || drag.hit.type === 'atom')) {
     const from = drag.fromAtom || drag.start;
@@ -2370,6 +2386,17 @@ for (const sw of document.querySelectorAll('.swatch[data-color]')) {
   sw.addEventListener('click', () => applyColor(sw.dataset.color));
 }
 document.getElementById('color-input').addEventListener('change', e => applyColor(e.target.value));
+// 矢印の太さ: 選んでいる矢印に反映し、これから描く矢印にも使う
+for (const b of document.querySelectorAll('[data-aw]')) b.addEventListener('click', () => {
+  const f = +b.dataset.aw;
+  tool.arrowWidth = f;
+  for (const x of document.querySelectorAll('[data-aw]')) x.classList.toggle('active', x === b);
+  const arrows = [...selection].filter(k => k[0] === 'w').map(k => arrowById(+k.slice(1))).filter(Boolean);
+  if (!arrows.length) { showToast(`これから描く矢印の太さ: ${b.title.replace('矢印の太さ: ', '')}`); return; }
+  commit();
+  for (const ar of arrows) { if (f === 1) delete ar.w; else ar.w = f; }
+  changed();
+});
 document.getElementById('to-front').addEventListener('click', () => setLayer('front'));
 document.getElementById('to-back').addEventListener('click', () => setLayer('back'));
 
