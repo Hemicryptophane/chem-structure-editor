@@ -947,6 +947,8 @@ function drawAtomLabel(g, atom) {
     'font-family': style.fontFamily,
     y: atom.y + fs * 0.35,
   }, g);
+  if (atom.bold) text.setAttribute('font-weight', 'bold');
+  if (atom.italic) text.setAttribute('font-style', 'italic');
 
   const addSpan = (str, sub) => {
     const s = el('tspan', sub ? { 'font-size': fs * 0.7, dy: fs * 0.25 } : {}, text);
@@ -2271,7 +2273,7 @@ for (const b of textBar.querySelectorAll('[data-script]')) b.addEventListener('c
 for (const b of textBar.querySelectorAll('[data-fmt]')) b.addEventListener('click', () => toggleFormat(b.dataset.fmt));
 // 入力中に色ボタンを押しても入力欄から抜けないようにする（選んだ文字の色を変えるため）
 document.addEventListener('mousedown', e => {
-  if (editing && e.target.closest && e.target.closest('.swatch, .fly-face, .fly-caret') && !e.target.closest('#text-bar')) e.preventDefault();
+  if ((editing || labelInput) && e.target.closest && e.target.closest('.swatch, .fly-face, .fly-caret') && !e.target.closest('#text-bar')) e.preventDefault();
 }, true);
 {
   const tc = document.getElementById('text-color');
@@ -2311,6 +2313,7 @@ function applyColor(color) {
   for (const sw of document.querySelectorAll('.swatch[data-color]')) sw.classList.toggle('active', sw.dataset.color.toLowerCase() === color.toLowerCase());
   document.getElementById('color-input').value = color;
   if (editing) { applyTextColor(color); return; }
+  if (labelInput && labelInput.setLabelColor) { labelInput.setLabelColor(color); return; }
   if (!selection.size) return;
   commit();
   const getters = { a: atomById, b: bondById, w: arrowById, t: textById, k: bracketById, e: shapeById, f: fillById };
@@ -2546,7 +2549,7 @@ function parseAtomLabel(str) {
 let labelInput = null;
 function startAtomLabelEdit(atom) {
   if (!atom) return;
-  if (labelInput) labelInput.remove();
+  if (labelInput) { if (labelInput.bar) labelInput.bar.remove(); labelInput.remove(); }
   const k = scale();
   const r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
   const inp = document.createElement('input');
@@ -2557,11 +2560,62 @@ function startAtomLabelEdit(atom) {
   inp.style.top = (r.top - mr.top + view.oy + atom.y * k - style.fontSize * k * 0.8) + 'px';
   svg.parentElement.appendChild(inp);
   labelInput = inp;
+  inp.dataset.atom = atom.id;
+  // 原子のラベル用の小さなバー（太字・斜体・文字色）
+  const bar = document.createElement('div');
+  bar.className = 'text-bar atom-label-bar';
+  bar.innerHTML = '<button data-afmt="bold" title="太字"><b>B</b> 太字</button><button data-afmt="italic" title="斜体"><i style="font-family:Georgia,serif">I</i> 斜体</button>'
+    + '<label class="text-color-btn" title="ラベルの色（上の色ボタンでも変えられます）"><span>A</span> 文字色<input type="color"></label>';
+  bar.style.left = inp.style.left;
+  bar.style.top = (parseFloat(inp.style.top) - 40) + 'px';
+  svg.parentElement.appendChild(bar);
+  inp.bar = bar;
+  const syncBar = () => {
+    const a = atomById(atom.id);
+    if (!a) return;
+    bar.querySelector('[data-afmt=bold]').classList.toggle('active', !!a.bold);
+    bar.querySelector('[data-afmt=italic]').classList.toggle('active', !!a.italic);
+    bar.querySelector('input').value = a.color || '#000000';
+  };
+  syncBar();
+  for (const b of bar.querySelectorAll('button')) {
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      const a = atomById(atom.id);
+      if (!a) return;
+      commit();
+      const k2 = b.dataset.afmt;
+      if (a[k2]) delete a[k2]; else a[k2] = true;
+      changed();
+      syncBar();
+      inp.focus();
+    });
+  }
+  const colIn = bar.querySelector('input');
+  let colorCommitted = false;
+  colIn.addEventListener('input', () => {
+    const a = atomById(atom.id);
+    if (!a) return;
+    if (!colorCommitted) { commit(); colorCommitted = true; }
+    if (colIn.value.toLowerCase() === '#000000') delete a.color; else a.color = colIn.value;
+    changed();
+  });
+  colIn.addEventListener('change', () => { colorCommitted = false; inp.focus(); });
+  inp.setLabelColor = color => {
+    const a = atomById(atom.id);
+    if (!a) return;
+    commit();
+    if (color.toLowerCase() === '#000000') delete a.color; else a.color = color;
+    changed();
+    syncBar();
+    inp.focus();
+  };
   let done = false;
   const finish = ok => {
     if (done) return;
     done = true;
     const v = inp.value;
+    bar.remove();
     inp.remove();
     labelInput = null;
     if (!ok) return;
@@ -2579,7 +2633,13 @@ function startAtomLabelEdit(atom) {
     if (e.key === 'Enter') { e.preventDefault(); finish(true); }
     if (e.key === 'Escape') { e.preventDefault(); finish(false); }
   });
-  inp.addEventListener('blur', () => finish(true));
+  // バーの色を選んでいる間は閉じない
+  inp.addEventListener('blur', () => setTimeout(() => {
+    const ae = document.activeElement;
+    if (ae && (bar.contains(ae) || ae.id === 'color-input')) return;
+    finish(true);
+  }, 150));
+  colIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp && !bar.contains(document.activeElement)) finish(true); }, 150));
   setTimeout(() => { inp.focus(); inp.select(); }, 0);
 }
 

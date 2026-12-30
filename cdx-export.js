@@ -153,7 +153,7 @@
           const tx = a.x - fs * 0.33, ty = a.y + fs * 0.35;
           node.children.push({ tag: 0x8006, props: [
             P(0x0200, point2d({ x: tx, y: ty })),
-            P(0x0700, cdxString([{ text: label, face: 0x60, size: fs, color: a.color ? colorIndex(a.color) : 3 }])),
+            P(0x0700, cdxString([{ text: label, face: 0x60 | (a.bold ? 1 : 0) | (a.italic ? 2 : 0), size: fs, color: a.color ? colorIndex(a.color) : 3 }])),
           ] });
         }
         frag.children.push(node);
