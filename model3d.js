@@ -362,7 +362,7 @@ const Model3D = (() => {
       if (ok !== false) close();
     });
     let last = null;
-    svg.addEventListener('pointerdown', e => { last = { x: e.clientX, y: e.clientY }; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener('pointerdown', e => { dragging = true; last = { x: e.clientX, y: e.clientY }; svg.setPointerCapture(e.pointerId); });
     svg.addEventListener('pointermove', e => {
       if (!last) return;
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
@@ -370,7 +370,7 @@ const Model3D = (() => {
       R = mul(rot(1, dx * 0.01), mul(rot(0, -dy * 0.01), R));
       draw();
     });
-    svg.addEventListener('pointerup', () => { last = null; });
+    svg.addEventListener('pointerup', () => { last = null; dragging = false; draw(); });
     svg.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.2, Math.min(6, zoom * Math.exp(-e.deltaY * 0.002))); draw(); }, { passive: false });
     document.addEventListener('keydown', e => { if (ui && !ui.wrap.hidden && e.key === 'Escape') close(); });
     return { wrap, svg, msg: wrap.querySelector('.m3d-msg'), size: wrap.querySelector('#m3d-size') };
@@ -408,7 +408,169 @@ const Model3D = (() => {
   }
   function mul(X, Y) { return X.map((r, i) => [0, 1, 2].map(j => r[0] * Y[0][j] + r[1] * Y[1][j] + r[2] * Y[2][j])); }
 
+  let dragging = false, lastDraw = 0, hiTimer = 0;
   function close() { if (ui) ui.wrap.hidden = true; }
+
+  // ---- 一点ずつ光を計算して描く（球と円柱を z バッファで重ね、柔らかい陰・つや・接するところの暗がり・床の影） ----
+  const toLin = v => Math.pow(v / 255, 2.2);
+  const LIGHT = (() => { const v = [-0.42, -0.62, 0.66], n = Math.hypot(...v); return v.map(x => x / n); })();
+  const HALF = (() => { const v = [LIGHT[0], LIGHT[1], LIGHT[2] + 1], n = Math.hypot(...v); return v.map(x => x / n); })();
+  function renderRaster(vis, P, X, Y, sc, f) {
+    const ballR = el2 => (mode === 'sphere' ? vdw(el2) : vdw(el2) * 0.26) * sc * f;
+    const atoms = vis.map(a => { const p = P.get(a.i); return { x: X(p) * f, y: Y(p) * f, z: p[2] * sc * f, r: ballR(a.el), c: col(a.el), i: a.i }; });
+    if (!atoms.length) return null;
+    const byI = new Map(atoms.map(a => [a.i, a]));
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const a of atoms) { x0 = Math.min(x0, a.x - a.r); y0 = Math.min(y0, a.y - a.r); x1 = Math.max(x1, a.x + a.r); y1 = Math.max(y1, a.y + a.r); }
+    const mw = x1 - x0, mh = y1 - y0;
+    // 床の影の分だけ下に広げる
+    const shY = y1 + Math.max(mh * 0.16, 12 * f), shRx = mw * 0.42, shRy = Math.max(mw * 0.06, 4 * f);
+    const pad = 4 * f;
+    const ox = Math.floor(x0 - pad), oy = Math.floor(y0 - pad);
+    const w = Math.ceil(x1 + pad) - ox, h = Math.ceil(Math.max(y1, shY + shRy * 2.5) + pad) - oy;
+    if (w <= 0 || h <= 0 || w * h > 40e6) return null;
+    const N = w * h;
+    const depth = new Float32Array(N).fill(-Infinity);
+    const nrm = new Float32Array(N * 3), rgb = new Float32Array(N * 3), id = new Int32Array(N).fill(-1);
+    const colCache = new Map();
+    const lin = hex => { let v = colCache.get(hex); if (!v) { v = [1, 3, 5].map(k => toLin(parseInt(hex.slice(k, k + 2), 16))); colCache.set(hex, v); } return v; };
+    let oid = 0;
+    // 球
+    for (const a of atoms) {
+      const c = lin(a.c), r = a.r, r2 = r * r, me = oid++;
+      const xa = Math.max(0, Math.floor(a.x - r - ox)), xb = Math.min(w - 1, Math.ceil(a.x + r - ox));
+      const ya = Math.max(0, Math.floor(a.y - r - oy)), yb = Math.min(h - 1, Math.ceil(a.y + r - oy));
+      for (let py = ya; py <= yb; py++) {
+        const dy = py + oy + 0.5 - a.y;
+        for (let px = xa; px <= xb; px++) {
+          const dx = px + ox + 0.5 - a.x, d2 = dx * dx + dy * dy;
+          if (d2 >= r2) continue;
+          const nz = Math.sqrt(r2 - d2), z = a.z + nz, k = py * w + px;
+          if (z <= depth[k]) continue;
+          depth[k] = z; id[k] = me;
+          nrm[k * 3] = dx / r; nrm[k * 3 + 1] = dy / r; nrm[k * 3 + 2] = nz / r;
+          rgb[k * 3] = c[0]; rgb[k * 3 + 1] = c[1]; rgb[k * 3 + 2] = c[2];
+        }
+      }
+    }
+    // 円柱（ボール＆スティックのとき）
+    if (mode === 'ball') {
+      const s = 0.14 * sc * f, s2 = s * s;
+      for (const [i, j] of model.bonds) {
+        const A = byI.get(i), B = byI.get(j);
+        if (!A || !B) continue;
+        const D = [B.x - A.x, B.y - A.y, B.z - A.z], L = Math.hypot(...D);
+        if (L < 1e-6) continue;
+        const d = D.map(v => v / L), qa = 1 - d[2] * d[2];
+        if (qa < 1e-4) continue;
+        const pe = [-d[2] * d[0], -d[2] * d[1], 1 - d[2] * d[2]];
+        const cA = lin(A.c), cB = lin(B.c), me = oid++;
+        const xa = Math.max(0, Math.floor(Math.min(A.x, B.x) - s - ox)), xb = Math.min(w - 1, Math.ceil(Math.max(A.x, B.x) + s - ox));
+        const ya = Math.max(0, Math.floor(Math.min(A.y, B.y) - s - oy)), yb = Math.min(h - 1, Math.ceil(Math.max(A.y, B.y) + s - oy));
+        for (let py = ya; py <= yb; py++) {
+          const wy = py + oy + 0.5 - A.y;
+          for (let px = xa; px <= xb; px++) {
+            const wx = px + ox + 0.5 - A.x, wz = -A.z;
+            const dot0 = wx * d[0] + wy * d[1] + wz * d[2];
+            const p0 = [wx - dot0 * d[0], wy - dot0 * d[1], wz - dot0 * d[2]];
+            const qb = 2 * (p0[0] * pe[0] + p0[1] * pe[1] + p0[2] * pe[2]);
+            const qc = p0[0] * p0[0] + p0[1] * p0[1] + p0[2] * p0[2] - s2;
+            const disc = qb * qb - 4 * qa * qc;
+            if (disc < 0) continue;
+            const t = (-qb + Math.sqrt(disc)) / (2 * qa);
+            const u = dot0 + t * d[2];
+            if (u < 0 || u > L) continue;
+            const k = py * w + px, z = t;
+            if (z <= depth[k]) continue;
+            depth[k] = z; id[k] = me;
+            nrm[k * 3] = (p0[0] + t * pe[0]) / s; nrm[k * 3 + 1] = (p0[1] + t * pe[1]) / s; nrm[k * 3 + 2] = (p0[2] + t * pe[2]) / s;
+            const c = u < L / 2 ? cA : cB;
+            rgb[k * 3] = c[0]; rgb[k * 3 + 1] = c[1]; rgb[k * 3 + 2] = c[2];
+          }
+        }
+      }
+    }
+    // 接するところの暗がり（画面の奥行きから近似）
+    let zLo = Infinity, zHi = -Infinity;
+    for (const a of atoms) { zLo = Math.min(zLo, a.z - a.r); zHi = Math.max(zHi, a.z + a.r); }
+    const R = (mode === 'sphere' ? 1.2 : 0.7) * sc * f;
+    // 暗がりは粗い格子（約 1 画面ピクセルごと）で計算してからなめらかにつなぐ（速さのため）
+    const NS_ = 12, g = Math.max(1, Math.round(f));
+    const ROTS = [0, 1, 2, 3].map(r => { const o = []; for (let q = 0; q < NS_; q++) { const ang = q * 2.399963 + r * 1.3, rr = R * Math.sqrt((q + 0.5) / NS_); o.push([Math.round(Math.cos(ang) * rr), Math.round(Math.sin(ang) * rr)]); } return o; });
+    const gw = Math.ceil(w / g), gh = Math.ceil(h / g);
+    const aoG = new Float32Array(gw * gh), idG = new Int32Array(gw * gh).fill(-1);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const px = Math.min(w - 1, gx * g), py = Math.min(h - 1, gy * g), k = py * w + px;
+      if (id[k] < 0) continue;
+      idG[gy * gw + gx] = id[k];
+      const z = depth[k], S = ROTS[(gx * 7 + gy * 13) & 3];
+      let occ = 0;
+      for (const [sx, sy] of S) {
+        const qx = px + sx, qy = py + sy;
+        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+        const dz = depth[qy * w + qx] - z;
+        if (dz > 0 && dz < R * 3) {
+          const hz = dz / (Math.hypot(sx, sy) || 1) - 0.08;
+          if (hz > 0) occ += Math.min(1, hz) * (dz > 2 * R ? (3 - dz / R) : 1);
+        }
+      }
+      aoG[gy * gw + gx] = Math.min(1, occ / NS_ * 1.5);
+    }
+    const aoS = new Float32Array(gw * gh);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const q0 = gy * gw + gx, me = idG[q0];
+      if (me < 0) continue;
+      let sum = 0, cnt = 0;
+      for (let yy = -2; yy <= 2; yy++) { const qy = gy + yy; if (qy < 0 || qy >= gh) continue;
+        for (let xx = -2; xx <= 2; xx++) { const qx = gx + xx; if (qx < 0 || qx >= gw) continue; const q = qy * gw + qx; if (idG[q] === me) { sum += aoG[q]; cnt++; } } }
+      aoS[q0] = sum / cnt;
+    }
+    const aoAt = (px, py) => aoS[Math.min(gh - 1, Math.round(py / g)) * gw + Math.min(gw - 1, Math.round(px / g))];
+    const out = new Uint8ClampedArray(N * 4);
+    const enc = v => 255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2);
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const k = py * w + px;
+      if (id[k] < 0) continue;
+      const z = depth[k];
+      const ao = 1 - 0.8 * aoAt(px, py);
+      const nx = nrm[k * 3], ny = nrm[k * 3 + 1], nz = nrm[k * 3 + 2];
+      const ndl = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
+      const diff = Math.max(0, (ndl + 0.25) / 1.25);
+      const ndh = Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]);
+      const spec = 0.6 * Math.pow(ndh, 60) + 0.12 * Math.pow(ndh, 8);
+      const fres = Math.pow(1 - Math.max(0, nz), 3) * 0.12;   // 縁にうっすら空の照り返し
+      const fog = zHi - zLo > 1 ? 0.18 * (zHi - z) / (zHi - zLo) : 0;
+      const lightK = (0.22 * ao + 0.85 * diff * (0.55 + 0.45 * ao)) * (1 - fog);
+      for (let ch = 0; ch < 3; ch++) out[k * 4 + ch] = enc(rgb[k * 3 + ch] * lightK + (spec + fres) * (0.6 + 0.4 * ao));
+      out[k * 4 + 3] = 255;
+    }
+    // 縁のギザギザをならす
+    const aa = new Uint8ClampedArray(out);
+    for (let py = 1; py < h - 1; py++) for (let px = 1; px < w - 1; px++) {
+      const k = py * w + px, me = id[k];
+      if (me === id[k - 1] && me === id[k + 1] && me === id[k - w] && me === id[k + w]) continue;
+      const acc = [0, 0, 0, 0];
+      for (let yy = -1; yy <= 1; yy++) for (let xx = -1; xx <= 1; xx++) {
+        const q = (k + yy * w + xx) * 4, al = out[q + 3];
+        acc[0] += out[q] * al; acc[1] += out[q + 1] * al; acc[2] += out[q + 2] * al; acc[3] += al;
+      }
+      if (acc[3] > 0) { aa[k * 4] = acc[0] / acc[3]; aa[k * 4 + 1] = acc[1] / acc[3]; aa[k * 4 + 2] = acc[2] / acc[3]; }
+      aa[k * 4 + 3] = acc[3] / 9;
+    }
+    const mc = document.createElement('canvas'); mc.width = w; mc.height = h;
+    mc.getContext('2d').putImageData(new ImageData(aa, w, h), 0, 0);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    // 床の影
+    ctx.save();
+    ctx.translate((x0 + x1) / 2 - ox, shY - oy); ctx.scale(1, shRy / shRx);
+    const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, shRx * 1.15);
+    sg.addColorStop(0, 'rgba(40,44,56,0.42)'); sg.addColorStop(0.55, 'rgba(40,44,56,0.2)'); sg.addColorStop(1, 'rgba(40,44,56,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, shRx * 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.drawImage(mc, 0, 0);
+    return { x: ox, y: oy, w, h, url: c.toDataURL('image/png') };
+  }
 
   // 描く。svg を返す（保存にも使う）
   function draw(target) {
@@ -434,91 +596,14 @@ const Model3D = (() => {
     const sc = baseScale * zoom;
     const cx = W / 2 - (ext[0][0] + ext[0][1]) / 2 * sc, cy = H / 2 + (ext[1][0] + ext[1][1]) / 2 * sc;
     const X = p => cx + p[0] * sc, Y = p => cy - p[1] * sc;
-    const defs = el('defs', {}, svg);
-    const grad = new Set();
-    // 球: 焦点を左上にずらした放射グラデーション（明るい面 → 本来の色 → 縁で暗く）
-    const g = elName => {
-      const id = 'm3d-' + elName + '-' + col(elName).slice(1);
-      if (!grad.has(id)) {
-        grad.add(id);
-        const c = col(elName);
-        const rg = el('radialGradient', { id, cx: '0.5', cy: '0.5', r: '0.5', fx: '0.34', fy: '0.3' }, defs);
-        el('stop', { offset: '0', 'stop-color': shade(c, 0.7) }, rg);
-        el('stop', { offset: '0.2', 'stop-color': shade(c, 0.3) }, rg);
-        el('stop', { offset: '0.52', 'stop-color': c }, rg);
-        el('stop', { offset: '0.84', 'stop-color': shade(c, -0.38) }, rg);
-        el('stop', { offset: '1', 'stop-color': shade(c, -0.6) }, rg);
-      }
-      return `url(#${id})`;
-    };
-    // つや（白い光）と、下からの照り返し
-    const spec = el('radialGradient', { id: 'm3d-spec', cx: '0.5', cy: '0.5', r: '0.5' }, defs);
-    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '0.95' }, spec);
-    el('stop', { offset: '0.35', 'stop-color': '#fff', 'stop-opacity': '0.55' }, spec);
-    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, spec);
-    const bounce = el('radialGradient', { id: 'm3d-bounce', cx: '0.5', cy: '0.5', r: '0.5', fx: '0.62', fy: '0.78' }, defs);
-    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
-    el('stop', { offset: '0.72', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
-    el('stop', { offset: '0.9', 'stop-color': '#fff', 'stop-opacity': '0.16' }, bounce);
-    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
-    // 全体の柔らかい影
-    const flt = el('filter', { id: 'm3d-shadow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
-    el('feDropShadow', { dx: (sc * 0.12).toFixed(2), dy: (sc * 0.18).toFixed(2), stdDeviation: (sc * 0.16).toFixed(2), 'flood-color': '#1a2030', 'flood-opacity': '0.28' }, flt);
-    const root = el('g', { filter: 'url(#m3d-shadow)' }, svg);
-    const items = [];
-    const ballR = el2 => (mode === 'sphere' ? vdw(el2) : vdw(el2) * 0.26) * sc;
-    for (const a of vis) items.push({ z: P.get(a.i)[2], kind: 'atom', a });
-    if (mode === 'ball') {
-      for (const [i, j] of model.bonds) if (visSet.has(i) && visSet.has(j)) items.push({ z: (P.get(i)[2] + P.get(j)[2]) / 2 - 0.01, kind: 'bond', i, j });
-    }
-    items.sort((p, q) => p.z - q.z);
-    let zLo = Infinity, zHi = -Infinity;
-    for (const a of vis) { const z = P.get(a.i)[2]; zLo = Math.min(zLo, z); zHi = Math.max(zHi, z); }
-    const fog = z => zHi - zLo > 0.5 ? 0.2 * (zHi - z) / (zHi - zLo) : 0;   // 奥のものほど少し暗く
-    const stick = 0.13 * sc;
-    let gid = 0;
-    for (const it of items) {
-      if (it.kind === 'atom') {
-        const p = P.get(it.a.i), x = X(p), y = Y(p), r = ballR(it.a.el);
-        const c = col(it.a.el);
-        el('circle', { cx: x, cy: y, r, fill: g(it.a.el), stroke: shade(c, -0.65), 'stroke-width': Math.max(0.3, sc * 0.008), 'stroke-opacity': 0.25 }, root);
-        el('circle', { cx: x, cy: y, r, fill: 'url(#m3d-bounce)' }, root);
-        el('ellipse', { cx: x - r * 0.36, cy: y - r * 0.4, rx: r * 0.34, ry: r * 0.24, fill: 'url(#m3d-spec)', transform: `rotate(-35 ${x - r * 0.36} ${y - r * 0.4})` }, root);
-        el('circle', { cx: x - r * 0.38, cy: y - r * 0.42, r: r * 0.13, fill: 'url(#m3d-spec)' }, root);
-        const f = fog(it.z);
-        if (f > 0.005) el('circle', { cx: x, cy: y, r, fill: '#0b1020', 'fill-opacity': f.toFixed(3) }, root);
-      } else {
-        const pc = P.get(it.i), qc = P.get(it.j), ai = model.atoms[it.i], aj = model.atoms[it.j];
-        // 棒は球の表面から出す（球の中に入っている部分まで描くと、奥の球が透けて見える）
-        const d3 = [qc[0] - pc[0], qc[1] - pc[1], qc[2] - pc[2]];
-        const L3 = Math.hypot(...d3) || 1;
-        const ri = Math.min(ballR(ai.el) / sc * 0.97, L3 * 0.45), rj = Math.min(ballR(aj.el) / sc * 0.97, L3 * 0.45);
-        const p = pc.map((v, k) => v + d3[k] / L3 * ri), q = qc.map((v, k) => v - d3[k] / L3 * rj);
-        const m = [(pc[0] + qc[0]) / 2, (pc[1] + qc[1]) / 2];
-        const x1 = X(p), y1 = Y(p), x2 = X(q), y2 = Y(q);
-        const dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1;
-        // 円柱らしく見せる: 棒の幅方向に、光の当たる側（左上）から反対側へ明暗をつける
-        let nx = -dy / dl, ny = dx / dl;
-        if (nx + ny > 0) { nx = -nx; ny = -ny; }
-        const w = stick * 1.0;
-        const segs = col(ai.el) === col(aj.el) ? [[[x1, y1], [x2, y2], col(ai.el)]] : [[[x1, y1], [X(m), Y(m)], col(ai.el)], [[X(m), Y(m)], [x2, y2], col(aj.el)]];
-        const f = fog(it.z);
-        for (const [[ax, ay], [bx2, by2], c] of segs) {
-          const id = 'm3d-st' + (gid++);
-          const mx = (ax + bx2) / 2, my = (ay + by2) / 2;
-          const lg = el('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: mx + nx * w, y1: my + ny * w, x2: mx - nx * w, y2: my - ny * w }, defs);
-          el('stop', { offset: '0', 'stop-color': shade(c, -0.45) }, lg);
-          el('stop', { offset: '0.18', 'stop-color': shade(c, 0.15) }, lg);
-          el('stop', { offset: '0.32', 'stop-color': shade(c, 0.75) }, lg);
-          el('stop', { offset: '0.46', 'stop-color': shade(c, 0.1) }, lg);
-          el('stop', { offset: '0.8', 'stop-color': shade(c, -0.4) }, lg);
-          el('stop', { offset: '1', 'stop-color': shade(c, -0.62) }, lg);
-          const pts = [[ax + nx * w, ay + ny * w], [bx2 + nx * w, by2 + ny * w], [bx2 - nx * w, by2 - ny * w], [ax - nx * w, ay - ny * w]].map(v => v.map(t => t.toFixed(2)).join(',')).join(' ');
-          el('polygon', { points: pts, fill: `url(#${id})` }, root);
-          if (f > 0.005) el('polygon', { points: pts, fill: '#0b1020', 'fill-opacity': f.toFixed(3) }, root);
-        }
-      }
-    }
+    // 光の計算で一点ずつ塗る（レイトレース風）。表示は 2 倍、保存は 3 倍の細かさ。回している間は 1 倍で軽く
+    const now = performance.now();
+    const quick = !target && (dragging || now - lastDraw < 250);
+    if (!target) lastDraw = now;
+    if (quick) { clearTimeout(hiTimer); hiTimer = setTimeout(() => { lastDraw = 0; draw(); }, 260); }
+    const f = target ? 3 : (quick ? 1 : 2);
+    const img = renderRaster(vis, P, X, Y, sc, f);
+    if (img) el('image', { x: img.x / f, y: img.y / f, width: img.w / f, height: img.h / f, href: img.url, preserveAspectRatio: 'none' }, svg);
     // 目盛り（実際の大きさ）
     const nice = [0.5, 1, 2, 5, 10, 20, 50];
     const len = nice.find(v => v * sc >= W * 0.12) || 50;
