@@ -436,18 +436,35 @@ const Model3D = (() => {
     const X = p => cx + p[0] * sc, Y = p => cy - p[1] * sc;
     const defs = el('defs', {}, svg);
     const grad = new Set();
+    // 球: 焦点を左上にずらした放射グラデーション（明るい面 → 本来の色 → 縁で暗く）
     const g = elName => {
       const id = 'm3d-' + elName + '-' + col(elName).slice(1);
       if (!grad.has(id)) {
         grad.add(id);
         const c = col(elName);
-        const rg = el('radialGradient', { id, cx: '0.35', cy: '0.3', r: '0.75' }, defs);
-        el('stop', { offset: '0', 'stop-color': shade(c, 0.85) }, rg);
-        el('stop', { offset: '0.35', 'stop-color': c }, rg);
-        el('stop', { offset: '1', 'stop-color': shade(c, -0.45) }, rg);
+        const rg = el('radialGradient', { id, cx: '0.5', cy: '0.5', r: '0.5', fx: '0.34', fy: '0.3' }, defs);
+        el('stop', { offset: '0', 'stop-color': shade(c, 0.7) }, rg);
+        el('stop', { offset: '0.2', 'stop-color': shade(c, 0.3) }, rg);
+        el('stop', { offset: '0.52', 'stop-color': c }, rg);
+        el('stop', { offset: '0.84', 'stop-color': shade(c, -0.38) }, rg);
+        el('stop', { offset: '1', 'stop-color': shade(c, -0.6) }, rg);
       }
       return `url(#${id})`;
     };
+    // つや（白い光）と、下からの照り返し
+    const spec = el('radialGradient', { id: 'm3d-spec', cx: '0.5', cy: '0.5', r: '0.5' }, defs);
+    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '0.95' }, spec);
+    el('stop', { offset: '0.35', 'stop-color': '#fff', 'stop-opacity': '0.55' }, spec);
+    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, spec);
+    const bounce = el('radialGradient', { id: 'm3d-bounce', cx: '0.5', cy: '0.5', r: '0.5', fx: '0.62', fy: '0.78' }, defs);
+    el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
+    el('stop', { offset: '0.72', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
+    el('stop', { offset: '0.9', 'stop-color': '#fff', 'stop-opacity': '0.16' }, bounce);
+    el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, bounce);
+    // 全体の柔らかい影
+    const flt = el('filter', { id: 'm3d-shadow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
+    el('feDropShadow', { dx: (sc * 0.12).toFixed(2), dy: (sc * 0.18).toFixed(2), stdDeviation: (sc * 0.16).toFixed(2), 'flood-color': '#1a2030', 'flood-opacity': '0.28' }, flt);
+    const root = el('g', { filter: 'url(#m3d-shadow)' }, svg);
     const items = [];
     const ballR = el2 => (mode === 'sphere' ? vdw(el2) : vdw(el2) * 0.26) * sc;
     for (const a of vis) items.push({ z: P.get(a.i)[2], kind: 'atom', a });
@@ -455,11 +472,21 @@ const Model3D = (() => {
       for (const [i, j] of model.bonds) if (visSet.has(i) && visSet.has(j)) items.push({ z: (P.get(i)[2] + P.get(j)[2]) / 2 - 0.01, kind: 'bond', i, j });
     }
     items.sort((p, q) => p.z - q.z);
+    let zLo = Infinity, zHi = -Infinity;
+    for (const a of vis) { const z = P.get(a.i)[2]; zLo = Math.min(zLo, z); zHi = Math.max(zHi, z); }
+    const fog = z => zHi - zLo > 0.5 ? 0.2 * (zHi - z) / (zHi - zLo) : 0;   // 奥のものほど少し暗く
     const stick = 0.13 * sc;
+    let gid = 0;
     for (const it of items) {
       if (it.kind === 'atom') {
-        const p = P.get(it.a.i);
-        el('circle', { cx: X(p), cy: Y(p), r: ballR(it.a.el), fill: g(it.a.el), stroke: shade(col(it.a.el), -0.55), 'stroke-width': Math.max(0.4, sc * 0.015), 'stroke-opacity': 0.5 }, svg);
+        const p = P.get(it.a.i), x = X(p), y = Y(p), r = ballR(it.a.el);
+        const c = col(it.a.el);
+        el('circle', { cx: x, cy: y, r, fill: g(it.a.el), stroke: shade(c, -0.65), 'stroke-width': Math.max(0.3, sc * 0.008), 'stroke-opacity': 0.25 }, root);
+        el('circle', { cx: x, cy: y, r, fill: 'url(#m3d-bounce)' }, root);
+        el('ellipse', { cx: x - r * 0.36, cy: y - r * 0.4, rx: r * 0.34, ry: r * 0.24, fill: 'url(#m3d-spec)', transform: `rotate(-35 ${x - r * 0.36} ${y - r * 0.4})` }, root);
+        el('circle', { cx: x - r * 0.38, cy: y - r * 0.42, r: r * 0.13, fill: 'url(#m3d-spec)' }, root);
+        const f = fog(it.z);
+        if (f > 0.005) el('circle', { cx: x, cy: y, r, fill: '#0b1020', 'fill-opacity': f.toFixed(3) }, root);
       } else {
         const pc = P.get(it.i), qc = P.get(it.j), ai = model.atoms[it.i], aj = model.atoms[it.j];
         // 棒は球の表面から出す（球の中に入っている部分まで描くと、奥の球が透けて見える）
@@ -468,15 +495,27 @@ const Model3D = (() => {
         const ri = Math.min(ballR(ai.el) / sc * 0.97, L3 * 0.45), rj = Math.min(ballR(aj.el) / sc * 0.97, L3 * 0.45);
         const p = pc.map((v, k) => v + d3[k] / L3 * ri), q = qc.map((v, k) => v - d3[k] / L3 * rj);
         const m = [(pc[0] + qc[0]) / 2, (pc[1] + qc[1]) / 2];
-        // 同じ色どうし（B–B、C–C など）は 1 本の棒。違う色は真ん中で色を分け、縁・本体・光を層ごとに描いて継ぎ目を出さない
-        const segs = col(ai.el) === col(aj.el) ? [[p, q, col(ai.el)]] : [[p, m, col(ai.el)], [m, q, col(aj.el)]];
-        const layers = [
-          c => ({ stroke: shade(c, -0.35), 'stroke-width': stick * 2 }),
-          c => ({ stroke: c, 'stroke-width': stick * 1.3 }),
-          c => ({ stroke: shade(c, 0.6), 'stroke-width': stick * 0.45, transform: `translate(${-stick * 0.35} ${-stick * 0.35})` }),
-        ];
-        for (const L of layers) for (const [from, to, c] of segs) {
-          el('line', { x1: X(from), y1: Y(from), x2: X(to), y2: Y(to), 'stroke-linecap': segs.length > 1 ? 'butt' : 'round', ...L(c) }, svg);
+        const x1 = X(p), y1 = Y(p), x2 = X(q), y2 = Y(q);
+        const dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1;
+        // 円柱らしく見せる: 棒の幅方向に、光の当たる側（左上）から反対側へ明暗をつける
+        let nx = -dy / dl, ny = dx / dl;
+        if (nx + ny > 0) { nx = -nx; ny = -ny; }
+        const w = stick * 1.0;
+        const segs = col(ai.el) === col(aj.el) ? [[[x1, y1], [x2, y2], col(ai.el)]] : [[[x1, y1], [X(m), Y(m)], col(ai.el)], [[X(m), Y(m)], [x2, y2], col(aj.el)]];
+        const f = fog(it.z);
+        for (const [[ax, ay], [bx2, by2], c] of segs) {
+          const id = 'm3d-st' + (gid++);
+          const mx = (ax + bx2) / 2, my = (ay + by2) / 2;
+          const lg = el('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: mx + nx * w, y1: my + ny * w, x2: mx - nx * w, y2: my - ny * w }, defs);
+          el('stop', { offset: '0', 'stop-color': shade(c, -0.45) }, lg);
+          el('stop', { offset: '0.18', 'stop-color': shade(c, 0.15) }, lg);
+          el('stop', { offset: '0.32', 'stop-color': shade(c, 0.75) }, lg);
+          el('stop', { offset: '0.46', 'stop-color': shade(c, 0.1) }, lg);
+          el('stop', { offset: '0.8', 'stop-color': shade(c, -0.4) }, lg);
+          el('stop', { offset: '1', 'stop-color': shade(c, -0.62) }, lg);
+          const pts = [[ax + nx * w, ay + ny * w], [bx2 + nx * w, by2 + ny * w], [bx2 - nx * w, by2 - ny * w], [ax - nx * w, ay - ny * w]].map(v => v.map(t => t.toFixed(2)).join(',')).join(' ');
+          el('polygon', { points: pts, fill: `url(#${id})` }, root);
+          if (f > 0.005) el('polygon', { points: pts, fill: '#0b1020', 'fill-opacity': f.toFixed(3) }, root);
         }
       }
     }
