@@ -2084,6 +2084,12 @@ function setTool(t) {
         (btn.dataset.aromatic === '1') === tool.aromatic);
     btn.classList.toggle('active', active);
   }
+  // 周期表のボタン: 上に並んでいない元素を選んでいるときは、その元素を表示
+  {
+    const shown = tool.kind === 'atom' && !document.querySelector(`[data-tool="atom"][data-el="${tool.el}"]`);
+    document.getElementById('ptable-btn').classList.toggle('active', shown);
+    document.getElementById('ptable-label').textContent = shown ? tool.el : '周期表';
+  }
   document.getElementById('hint').textContent = HINTS[tool.kind];
   svg.style.cursor = tool.kind === 'select' ? 'default' : 'crosshair';
 }
@@ -2386,6 +2392,10 @@ for (const sw of document.querySelectorAll('.swatch[data-color]')) {
   sw.addEventListener('click', () => applyColor(sw.dataset.color));
 }
 document.getElementById('color-input').addEventListener('change', e => applyColor(e.target.value));
+{
+  const pb = document.getElementById('ptable-btn');
+  pb.addEventListener('click', () => PeriodicTable.open(pb, tool.kind === 'atom' ? tool.el : null, el => setTool({ kind: 'atom', el })));
+}
 // 矢印の太さ: 選んでいる矢印に反映し、これから描く矢印にも使う
 for (const b of document.querySelectorAll('[data-aw]')) b.addEventListener('click', () => {
   const f = +b.dataset.aw;
@@ -2582,8 +2592,7 @@ document.addEventListener('keydown', e => {
 // テキストツールで原子をクリック → 原子記号を入力（ChemDraw と同じ）
 // 「OH」「NH2」は O, N として扱い、H は自動で付く。「OMe」「Ph」などはそのまま略号として表示
 // =========================================================
-const ELEMENT_SET = new Set(('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Ti V Cr Mn Fe Co Ni Cu Zn ' +
-  'Ga Ge As Se Br Kr Rb Sr Zr Mo Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba Pt Au Hg Tl Pb Bi').split(' '));
+const ELEMENT_SET = new Set(PeriodicTable.symbols);
 function parseAtomLabel(str) {
   str = str.replace(/\s+/g, '');
   if (!str) return null;
