@@ -179,7 +179,7 @@
       const size = t.size || fs;
       const runs = (t.runs || []).filter(r => r.t).map(r => ({
         text: r.t, size, face: (r.v === 'sup' ? 0x40 : r.v === 'sub' ? 0x20 : 0) | (r.b ? 1 : 0) | (r.i ? 2 : 0),
-        color: t.color ? colorIndex(t.color) : 3,
+        color: r.c ? colorIndex(r.c) : t.color ? colorIndex(t.color) : 3,
       }));
       if (!runs.length) continue;
       const props = [P(0x000A, val.i16(z++)), P(0x0200, point2d(t))];

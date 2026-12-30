@@ -1088,7 +1088,7 @@ function drawText(g, t) {
     const parts = r.t.split('\n');
     parts.forEach((part, i) => {
       if (i > 0) lines.push([]);
-      if (part) lines[lines.length - 1].push({ t: part, v: r.v, b: r.b, i: r.i });
+      if (part) lines[lines.length - 1].push({ t: part, v: r.v, b: r.b, i: r.i, c: r.c });
     });
   }
   lines.forEach((runs, i) => {
@@ -1103,6 +1103,7 @@ function drawText(g, t) {
       if (r.v !== 'n') attrs['font-size'] = fs * 0.7;
       if (r.b) attrs['font-weight'] = 'bold';
       if (r.i) attrs['font-style'] = 'italic';
+      if (r.c) attrs.fill = r.c;
       el('tspan', attrs, text).textContent = r.t;
       cur = target;
     }
@@ -2084,12 +2085,23 @@ const textBar = document.getElementById('text-bar');
 
 const escapeHtml = str => str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// "rgb(255, 0, 0)" や "#f00" を "#ff0000" に
+function cssColorHex(v) {
+  if (!v) return '';
+  let m = v.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (m) return '#' + m.slice(1, 4).map(x => (+x).toString(16).padStart(2, '0')).join('');
+  m = v.match(/^#([0-9a-f]{3})$/i);
+  if (m) return '#' + m[1].split('').map(x => x + x).join('').toLowerCase();
+  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '';
+}
+
 function runsToHtml(runs) {
   return runs.map(r => {
     const h = escapeHtml(r.t).replace(/\n/g, '<br>');
     let x = r.v === 'sup' ? `<sup>${h}</sup>` : r.v === 'sub' ? `<sub>${h}</sub>` : h;
     if (r.i) x = `<i>${x}</i>`;
     if (r.b) x = `<b>${x}</b>`;
+    if (r.c) x = `<span style="color:${r.c}">${x}</span>`;
     return x;
   }).join('');
 }
@@ -2101,10 +2113,11 @@ function htmlToRuns(root) {
   const push = (t, v, f = {}) => {
     if (!t) return;
     const last = runs[runs.length - 1];
-    if (last && last.v === v && !!last.b === !!f.b && !!last.i === !!f.i) { last.t += t; return; }
+    if (last && last.v === v && !!last.b === !!f.b && !!last.i === !!f.i && (last.c || '') === (f.c || '')) { last.t += t; return; }
     const r = { t, v };
     if (f.b) r.b = true;
     if (f.i) r.i = true;
+    if (f.c) r.c = f.c;
     runs.push(r);
   };
   const walk = (node, v, isFirstBlock, f = {}) => {
@@ -2119,6 +2132,8 @@ function htmlToRuns(root) {
       if (st.fontWeight === 'normal' || (st.fontWeight && +st.fontWeight < 600)) nf.b = false;
       if (tag === 'I' || tag === 'EM' || st.fontStyle === 'italic') nf.i = true;
       if (st.fontStyle === 'normal') nf.i = false;
+      const cc = cssColorHex(st.color || (tag === 'FONT' && c.getAttribute('color')) || '');
+      if (cc) nf.c = cc === '#000000' ? undefined : cc;
       let nv = v;
       if (tag === 'SUP') nv = 'sup';
       else if (tag === 'SUB') nv = 'sub';
@@ -2234,6 +2249,15 @@ function updateScriptButtons() {
   }
   for (const b of textBar.querySelectorAll('[data-fmt]')) b.classList.toggle('active', document.queryCommandState(b.dataset.fmt));
 }
+// 選んだ文字（またはこれから打つ文字）の色を変える
+function applyTextColor(color) {
+  refocusEditor();
+  document.execCommand('styleWithCSS', false, true);
+  document.execCommand('foreColor', false, color);
+  document.execCommand('styleWithCSS', false, false);
+  const tc = document.getElementById('text-color');
+  if (tc) tc.value = color;
+}
 // 太字・斜体の切り替え（選んだ文字、またはこれから打つ文字）
 function toggleFormat(cmd) {
   refocusEditor();
@@ -2245,6 +2269,17 @@ function toggleFormat(cmd) {
 for (const b of textBar.querySelectorAll('button')) b.addEventListener('mousedown', e => e.preventDefault());   // 入力欄のフォーカスを保つ
 for (const b of textBar.querySelectorAll('[data-script]')) b.addEventListener('click', () => setScript(b.dataset.script));
 for (const b of textBar.querySelectorAll('[data-fmt]')) b.addEventListener('click', () => toggleFormat(b.dataset.fmt));
+// 入力中に色ボタンを押しても入力欄から抜けないようにする（選んだ文字の色を変えるため）
+document.addEventListener('mousedown', e => {
+  if (editing && e.target.closest && e.target.closest('.swatch, .fly-face, .fly-caret') && !e.target.closest('#text-bar')) e.preventDefault();
+}, true);
+{
+  const tc = document.getElementById('text-color');
+  if (tc) {
+    tc.addEventListener('input', () => applyTextColor(tc.value));
+    tc.addEventListener('change', () => refocusEditor());
+  }
+}
 textEditor.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); finishTextEdit(); return; }
   const mod = e.metaKey || e.ctrlKey;
@@ -2261,7 +2296,8 @@ textEditor.addEventListener('mouseup', updateScriptButtons);
 textEditor.addEventListener('blur', () => {
   // ツールバーのボタンを押したときはフォーカスが戻るので、少し待ってから確定
   setTimeout(() => {
-    if (editing && document.activeElement !== textEditor && !textBar.contains(document.activeElement)) finishTextEdit();
+    const ae = document.activeElement;
+    if (editing && ae !== textEditor && !textBar.contains(ae) && !(ae && ae.id === 'color-input')) finishTextEdit();
   }, 150);
 });
 
@@ -2274,6 +2310,7 @@ function applyColor(color) {
   tool.color = color;
   for (const sw of document.querySelectorAll('.swatch[data-color]')) sw.classList.toggle('active', sw.dataset.color.toLowerCase() === color.toLowerCase());
   document.getElementById('color-input').value = color;
+  if (editing) { applyTextColor(color); return; }
   if (!selection.size) return;
   commit();
   const getters = { a: atomById, b: bondById, w: arrowById, t: textById, k: bracketById, e: shapeById, f: fillById };
