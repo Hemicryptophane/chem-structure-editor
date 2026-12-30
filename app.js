@@ -2659,6 +2659,17 @@ function fitView() {
 
 async function openFile(file) {
   if (!file) return;
+  // 立体構造のファイル（CIF / PDB / XYZ / MOL）は立体モデルで開く
+  if (StructIO.isStructFile(file.name)) {
+    try {
+      const data = StructIO.parse(await file.text(), file.name);
+      lastFileName = file.name.replace(/\.[^.]+$/, '') || 'structure';
+      Model3D.show(data, file.name);
+    } catch (e) {
+      showToast('読み込めませんでした: ' + e.message);
+    }
+    return;
+  }
   try {
     const buf = await file.arrayBuffer();
     const { mol: loaded, nextId: n } = CDX.load(buf, file.name);
@@ -2759,6 +2770,80 @@ if (window.matchMedia('(pointer: coarse)').matches) {
 window.chemEditor = { get mol() { return mol; }, style, view, scale, undo, redo };
 
 // 立体モデル（ボール＆スティック／スフィア）: 選んでいる分子、なければ全部
+// 立体モデルを構造式に直して描画エリアに置く
+Model3D.onToStructure = async ({ atoms, bonds, flat, orders }) => {
+  const order = orders ? bonds.map(b => b[2] || 1) : StructIO.assignOrders(atoms, bonds);
+  // C・N・O・S についた水素は省く（構造式では自動で表示される）
+  const nb = atoms.map(() => []);
+  bonds.forEach(([i, j]) => { nb[i].push(j); nb[j].push(i); });
+  const keep = atoms.map((a, i) => a.el !== 'H' || !nb[i].length || !nb[i].every(j => ['C', 'N', 'O', 'S'].includes(atoms[j].el)));
+  const idx = [], at = new Map();
+  atoms.forEach((a, i) => { if (keep[i]) { at.set(i, idx.length); idx.push(i); } });
+  if (!idx.length) return false;
+  const bl = bonds.map((b, k) => ({ i: b[0], j: b[1], o: order[k] })).filter(b => keep[b.i] && keep[b.j]);
+  // 2D の座標（Å）
+  let P = idx.map(i => [atoms[i].x, -atoms[i].y, atoms[i].z]);
+  let unit = 1.5;   // この長さ（Å）を構造式の 1 結合にする
+  if (flat) {
+    try {
+      const OCL = await Model3D.loadOCL();
+      const m = new OCL.Molecule(idx.length, bl.length);
+      idx.forEach(i => {
+        const n = m.addAtom(OCL.Molecule.getAtomicNoFromLabel(atoms[i].el));
+        if (atoms[i].charge) m.setAtomCharge(n, atoms[i].charge);
+      });
+      for (const b of bl) m.setBondOrder(m.addBond(at.get(b.i), at.get(b.j)), b.o);
+      m.inventCoordinates();
+      P = idx.map((_, n) => [m.getAtomX(n), m.getAtomY(n), 0]);
+      unit = bl.length ? bl.reduce((t, b) => t + Math.hypot(P[at.get(b.i)][0] - P[at.get(b.j)][0], P[at.get(b.i)][1] - P[at.get(b.j)][1]), 0) / bl.length : 1;
+    } catch (e) {
+      showToast('平面に並べ直せませんでした: ' + e.message);
+      return false;
+    }
+  } else if (bl.length) {
+    // 重い原子どうしの結合の長さの中央値を 1 結合に
+    const ds = bl.filter(b => atoms[b.i].el !== 'H' && atoms[b.j].el !== 'H').map(b => Math.hypot(atoms[b.i].x - atoms[b.j].x, atoms[b.i].y - atoms[b.j].y, atoms[b.i].z - atoms[b.j].z)).sort((p, q) => p - q);
+    if (ds.length) unit = ds[ds.length >> 1];
+    // ホウ素クラスターなどのかご形は、ラベルが重ならないよう大きめに描く（正二十面体ボタンと同じ考え方）
+    const cage = bl.filter(b => atoms[b.i].el === 'B' && atoms[b.j].el === 'B').length;
+    if (cage >= bl.length / 3 && cage >= 6) unit /= 2.4;
+  }
+  const f = style.bondLength / unit;
+  const r = svg.getBoundingClientRect();
+  let cx = (r.width / 2 - view.ox) / scale(), cy = (r.height / 2 - view.oy) / scale();
+  const mx = P.reduce((t, p) => t + p[0], 0) / P.length, my = P.reduce((t, p) => t + p[1], 0) / P.length, mz = P.reduce((t, p) => t + p[2], 0) / P.length;
+  // すでに図があるときは、その右に並べて置く
+  if (mol.atoms.length) {
+    const minX = Math.min(...P.map(p => (p[0] - mx) * f));
+    const right = Math.max(...mol.atoms.map(a => a.x));
+    const top = Math.min(...mol.atoms.map(a => a.y)), bottom = Math.max(...mol.atoms.map(a => a.y));
+    if (cx + minX < right + style.bondLength * 2) cx = right + style.bondLength * 2 - minX;
+    cy = (top + bottom) / 2;
+  }
+  commit();
+  selection.clear();
+  const ids = idx.map((i, n) => {
+    const a = addAtom(cx + (P[n][0] - mx) * f, cy + (P[n][1] - my) * f, atoms[i].el);
+    if (!flat) a.z = (P[n][2] - mz) * f;
+    if (atoms[i].charge) a.charge = atoms[i].charge;
+    selection.add('a' + a.id);
+    return a.id;
+  });
+  for (const b of bl) {
+    const bond = addBond(ids[at.get(b.i)], ids[at.get(b.j)], Math.min(3, b.o));
+    if (!bond) continue;
+    selection.add('b' + bond.id);
+    // 手前の結合が奥の結合の上に描かれるように
+    if (!flat) { const z = (P[at.get(b.i)][2] + P[at.get(b.j)][2]) / 2 - mz; if (Math.abs(z) > 0.3) bond.depth = z > 0 ? 1 : -1; }
+  }
+  // 画面からはみ出すときは全体が見えるように
+  const vr = svg.getBoundingClientRect(), sc = scale();
+  if (ids.some(id => { const a = atomById(id); const X = a.x * sc + view.ox, Y = a.y * sc + view.oy; return X < 0 || Y < 0 || X > vr.width || Y > vr.height; })) fitView();
+  changed();
+  showToast(flat ? '平面の構造式にして置きました（元に戻すで取り消せます）' : '見ていた向きのまま構造式にして置きました（3D 回転で向きを変えられます）');
+  return true;
+};
+
 document.getElementById('model3d-btn').addEventListener('click', () => {
   let ids = selectedAtomIds();
   if (!ids.size) ids = new Set(mol.atoms.map(a => a.id));

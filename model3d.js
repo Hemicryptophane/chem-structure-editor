@@ -282,7 +282,7 @@ const Model3D = (() => {
     const comps = components(A.length, B);
     let OCL = null;
     try { OCL = await loadOCL(); } catch (e) { OCL = null; }
-    const out = { atoms: [], bonds: [], approx: false };
+    const out = { atoms: [], bonds: [], approx: false, orders: true };
     for (const idx of comps) {
       let r = OCL ? viaOCL(OCL, A, B, idx, s) : null;
       if (!r) { r = viaSprings(A, B, idx, s); if (idx.length > 1 && !r.ideal) out.approx = true; }
@@ -323,7 +323,7 @@ const Model3D = (() => {
     wrap.innerHTML = `
       <div class="m3d-panel" role="dialog" aria-label="立体モデル">
         <div class="m3d-head">
-          <b>立体モデル</b>
+          <b>立体モデル</b><span id="m3d-title" class="m3d-title"></span>
           <span class="m3d-modes">
             <button data-m3d="ball" class="active">ボール＆スティック</button>
             <button data-m3d="sphere">スフィア（空間充填）</button>
@@ -334,7 +334,7 @@ const Model3D = (() => {
           <button id="m3d-svg" title="Illustrator で編集できる SVG">SVG</button>
           <button id="m3d-close" title="閉じる (Esc)">✕</button>
         </div>
-        <div class="m3d-colors"><span class="m3d-colors-label">色:</span><span id="m3d-chips"></span><button id="m3d-reset" title="すべての元素を標準の色（CPK 色）に戻す">標準の色に戻す</button></div>
+        <div class="m3d-colors"><span class="m3d-colors-label">色:</span><span id="m3d-chips"></span><button id="m3d-reset" title="すべての元素を標準の色（CPK 色）に戻す">標準の色に戻す</button><span class="m3d-spacer"></span><span class="m3d-colors-label">構造式に変換:</span><button id="m3d-to2d-view" title="いま見ている向きのまま、構造式として描画エリアに置く（3D 回転も使えます）">この向きで</button><button id="m3d-to2d-flat" title="ふつうの構造式のように平面にきれいに並べ直して置く">平面に整理</button></div>
         <div class="m3d-stage"><svg id="m3d-svg-el" xmlns="${NS}"></svg><div class="m3d-msg" hidden></div></div>
         <div class="m3d-foot"><span id="m3d-size"></span><span class="m3d-tip">ドラッグで回転・ホイール（2本指）で拡大縮小。原子の大きさはファンデルワールス半径、色は CPK 色です。</span></div>
       </div>`;
@@ -351,6 +351,16 @@ const Model3D = (() => {
     wrap.querySelector('#m3d-png').addEventListener('click', savePng);
     wrap.querySelector('#m3d-reset').addEventListener('click', () => { custom = {}; saveCustom(); buildChips(); draw(); });
     wrap.querySelector('#m3d-svg').addEventListener('click', saveSvg);
+    for (const [id, flat] of [['#m3d-to2d-view', false], ['#m3d-to2d-flat', true]]) wrap.querySelector(id).addEventListener('click', async () => {
+      if (!model || !api.onToStructure) return;
+      // 見ている向きに回した座標（y は上向き）
+      const atoms = model.atoms.map(a => {
+        const p = [0, 1, 2].map(k => R[k][0] * a.x + R[k][1] * a.y + R[k][2] * a.z);
+        return { el: a.el, x: p[0], y: p[1], z: p[2], charge: a.charge || 0 };
+      });
+      const ok = await api.onToStructure({ atoms, bonds: model.bonds, flat, orders: !!model.orders, raw: model.atoms });
+      if (ok !== false) close();
+    });
     let last = null;
     svg.addEventListener('pointerdown', e => { last = { x: e.clientX, y: e.clientY }; svg.setPointerCapture(e.pointerId); });
     svg.addEventListener('pointermove', e => {
@@ -506,9 +516,24 @@ const Model3D = (() => {
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(exportSvgString(w, h));
   }
 
+  // ファイルから読んだ 3D 座標（Å）をそのまま表示する
+  function show(data, title) {
+    if (!ui) ui = makeUI();
+    ui.wrap.hidden = false;
+    ui.msg.hidden = true;
+    const atoms = data.atoms.map(a => ({ ...a }));
+    const P = orient(atoms);
+    atoms.forEach((a, i) => { a.x = P[i][0]; a.y = P[i][1]; a.z = P[i][2]; });
+    model = { atoms, bonds: data.bonds, orders: !!data.orders };
+    ui.wrap.querySelector('#m3d-title').textContent = title || '';
+    present();
+    if (data.capped) { ui.msg.hidden = false; ui.msg.textContent = '原子が多いので、最初の 3000 個だけ表示しています'; }
+  }
+
   async function open(atoms, bonds, bondLength) {
     if (!ui) ui = makeUI();
     ui.wrap.hidden = false;
+    ui.wrap.querySelector('#m3d-title').textContent = '';
     ui.svg.replaceChildren();
     ui.msg.hidden = false;
     ui.msg.textContent = '立体の形を計算しています…（初回は部品の読み込みに少し時間がかかります）';
@@ -522,6 +547,9 @@ const Model3D = (() => {
     }
     if (!model) { ui.msg.textContent = '原子がありません。構造式を描いてから押してください。'; return; }
     ui.msg.hidden = true;
+    present();
+  }
+  function present() {
     buildChips();
     R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     zoom = 1;
@@ -536,5 +564,6 @@ const Model3D = (() => {
     draw();
   }
 
-  return { open, build, _state: () => ({ model, mode }) };
+  const api = { open, show, build, loadOCL, onToStructure: null, _state: () => ({ model, mode, R }) };
+  return api;
 })();

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>BoronDraw</title>
   <meta name="claude:search" content="BoronDraw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="icon" type="image/png" href="favicon.png?v=66">
-  <link rel="stylesheet" href="style.css?v=66">
+  <link rel="icon" type="image/png" href="favicon.png?v=67">
+  <link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
-  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=66" alt="BoronDraw"></a>
+  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=67" alt="BoronDraw"></a>
   <div class="tb-rows">
   <div class="tb-row">
     <div class="group history" aria-label="履歴">
@@ -67,7 +67,7 @@
       </div>
       <button id="open-file" title="ChemDraw ファイル（.cdx / .cdxml）を開く。描画エリアへのドラッグ＆ドロップでも開けます">開く</button>
       <a class="manual-link" href="manual.html" target="_blank" rel="noopener" title="使い方（新しいタブで開きます）">？ 使い方</a>
-      <input type="file" id="file-input" accept=".cdx,.cdxml,.xml" hidden>
+      <input type="file" id="file-input" accept=".cdx,.cdxml,.xml,.cif,.pdb,.ent,.xyz,.mol,.sdf" hidden>
     </div>
   </div>
   <div class="tb-row">
@@ -148,12 +148,13 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=66"></script>
-  <script src="cdx-export.js?v=66"></script>
-  <script src="formula.js?v=66"></script>
-  <script src="export.js?v=66"></script>
-  <script src="flyout.js?v=66"></script>
-  <script src="model3d.js?v=66"></script>
-  <script src="app.js?v=66"></script>
+  <script src="cdx-import.js?v=67"></script>
+  <script src="cdx-export.js?v=67"></script>
+  <script src="formula.js?v=67"></script>
+  <script src="export.js?v=67"></script>
+  <script src="flyout.js?v=67"></script>
+  <script src="struct-io.js?v=67"></script>
+  <script src="model3d.js?v=67"></script>
+  <script src="app.js?v=67"></script>
 </body>
 </html>

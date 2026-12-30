@@ -337,3 +337,7 @@ main { position: relative; }
 .m3d-chip input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .m3d-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); }
 #m3d-reset { height: 28px; padding: 0 10px; border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; font: inherit; font-size: 12px; cursor: pointer; margin-left: 6px; }
+.m3d-colors .m3d-spacer { flex: 1; }
+#m3d-to2d-view, #m3d-to2d-flat { height: 28px; padding: 0 10px; border: 1px solid #8fb0f0; border-radius: 6px; background: #f2f6ff; color: #1d4fb8; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+#m3d-to2d-view:hover, #m3d-to2d-flat:hover { background: #e3ecff; }
+.m3d-title { margin-left: 8px; font-size: 12px; color: #5b6475; font-weight: 400; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
