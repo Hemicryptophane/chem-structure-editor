@@ -1413,6 +1413,7 @@ function render() {
   updateFormulaBox();
   updateBondPanel();
   updateArrowPanel();
+  updateGrid();
   {
     const fsel = document.getElementById('font-family');
     if (fsel && document.activeElement !== fsel && !editing) {
@@ -2900,6 +2901,29 @@ document.addEventListener('paste', e => {
 });
 
 document.getElementById('clean-btn').addEventListener('click', cleanStructure);
+
+// 背景のマス目（画面に見えるだけで、保存・書き出しには入らない）
+let gridOn = localStorage.getItem('chem-grid') === '1';
+function updateGrid() {
+  const btn = document.getElementById('grid-btn');
+  if (btn) btn.classList.toggle('active', gridOn);
+  if (!gridOn) { svg.style.backgroundImage = ''; return; }
+  const k = scale(), minor = style.bondLength * k, major = minor * 5;
+  svg.style.backgroundImage = [
+    'linear-gradient(to right, rgba(90,120,170,.28) 1px, transparent 1px)',
+    'linear-gradient(to bottom, rgba(90,120,170,.28) 1px, transparent 1px)',
+    'linear-gradient(to right, rgba(90,120,170,.12) 1px, transparent 1px)',
+    'linear-gradient(to bottom, rgba(90,120,170,.12) 1px, transparent 1px)',
+  ].join(',');
+  svg.style.backgroundSize = `${major}px ${major}px, ${major}px ${major}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
+  const pos = `${view.ox}px ${view.oy}px`;
+  svg.style.backgroundPosition = [pos, pos, pos, pos].join(',');
+}
+document.getElementById('grid-btn').addEventListener('click', () => {
+  gridOn = !gridOn;
+  localStorage.setItem('chem-grid', gridOn ? '1' : '0');
+  updateGrid();
+});
 
 // ダウンロードのメニュー
 const dlBtn = document.getElementById('download-btn'), dlMenu = document.getElementById('download-menu');
