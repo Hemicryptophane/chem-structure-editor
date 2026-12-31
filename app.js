@@ -484,7 +484,7 @@ const ICOSA = (() => {
   }
   // 画面: x はそのまま、y は「上下（z）」と「手前（y）」から。depth は手前ほど大きい
   const P = V.map(([x, y, z]) => ({ x, y: -z * Math.cos(tilt) + y * Math.sin(tilt), depth: y * Math.cos(tilt) + z * Math.sin(tilt) }));
-  return { P, E };
+  return { P, E, V };
 })();
 function icosaPoints(c, variant) {
   // 辺の長さ（立体での長さ）を結合の長さにそろえる＝ベンゼンなどと同じ縮尺。
@@ -492,17 +492,18 @@ function icosaPoints(c, variant) {
   const k = style.bondLength * (variant === 'B' ? 2.4 : 1);
   return ICOSA.P.map(q => ({ x: c.x + q.x * k, y: c.y + q.y * k, depth: q.depth }));
 }
-// ChemDraw で描いた B12Br12（送ってもらった cdxml）の座標そのまま。結合 14.4 pt のときの pt 単位
+// B12Br12: 正二十面体の立体座標から「見やすい向き」で描いた形（すべての原子が重ならない）。結合 14.4 pt のときの pt 単位 [x, y, 奥行き z, 元素]
 const B12BR12 = {
-  A: [[-15.64,5.86,'B'],[15.17,5.74,'B'],[-26.22,15.45,'B'],[-0.23,31.43,'B'],[25.83,15.45,'B'],[25.70,-15.44,'B'],[-0.23,-21.34,'B'],[-25.83,-15.44,'B'],[-0.23,-30.29,'B'],[-0.23,20.37,'B'],[-0.20,-50.77,'Br'],[-39.61,-22.36,'Br'],[43.50,-22.17,'Br'],[42.96,25.40,'Br'],[-0.20,51.58,'Br'],[-39.89,23.76,'Br'],[-37.25,4.38,'Br'],[37.38,4.98,'Br'],[8.50,-38.00,'Br'],[-36.82,-7.42,'Br'],[37.66,-7.33,'Br'],[15.77,-5.83,'B'],[-17.56,-5.71,'B'],[-12.39,37.60,'Br']],
+  A: [[20.92,-14.46,-32.13,'B'],[-0.71,22.75,-34.07,'B'],[-0.06,-40.65,-5.11,'B'],[-22.16,-14.5,-31.26,'B'],[-35.05,19.56,-8.25,'B'],[0.06,40.65,5.11,'B'],[34.65,19.63,-9.64,'B'],[35.05,-19.56,8.25,'B'],[22.16,14.5,31.26,'B'],[-34.65,-19.63,9.64,'B'],[47.04,38.01,67.42,'Br'],[59.9,-28.56,17.8,'Br'],[5.18,66.59,11.02,'Br'],[-59.9,28.56,-17.8,'Br'],[-47.04,-38.01,-67.42,'Br'],[-5.18,-66.59,-11.02,'Br'],[9.15,-59.78,73.47,'Br'],[-46.31,38.9,69.29,'Br'],[59.59,28.4,-20.8,'Br'],[46.31,-38.9,-69.29,'Br'],[-9.15,59.78,-73.47,'Br'],[-20.92,14.46,32.13,'B'],[0.71,-22.75,34.07,'B'],[-59.59,-28.4,20.8,'Br']],
   // g: 奥の灰色の線 / b: 手前の太線 / n: ふつうの線
-  B: [[0,7,'g'],[6,18,'n'],[0,19,'n'],[1,20,'n'],[1,0,'g'],[0,2,'g'],[0,3,'g'],[1,3,'g'],[1,4,'g'],[21,5,'b'],[6,5,'g'],[7,6,'g'],[22,7,'b'],[0,6,'g'],[2,7,'b'],[4,5,'b'],[1,6,'g'],[21,22,'b'],[1,5,'g'],[7,8,'b'],[6,8,'n'],[5,8,'b'],[22,8,'b'],[21,8,'b'],[2,22,'b'],[9,22,'b'],[9,21,'b'],[4,21,'b'],[9,3,'b'],[2,3,'b'],[2,9,'b'],[9,4,'b'],[4,3,'b'],[8,10,'b'],[7,11,'n'],[5,12,'n'],[4,13,'b'],[3,14,'b'],[2,15,'b'],[21,17,'b'],[22,16,'b'],[9,23,'b']],
+  B: [[0,7,'n'],[6,18,'g'],[0,19,'g'],[1,20,'g'],[1,0,'g'],[0,2,'g'],[0,3,'g'],[1,3,'g'],[1,4,'g'],[21,5,'b'],[6,5,'n'],[7,6,'n'],[22,7,'b'],[0,6,'g'],[2,7,'n'],[4,5,'n'],[1,6,'g'],[21,22,'b'],[1,5,'n'],[7,8,'b'],[6,8,'n'],[5,8,'b'],[22,8,'b'],[21,8,'b'],[2,22,'n'],[9,22,'b'],[9,21,'b'],[4,21,'n'],[9,3,'n'],[2,3,'g'],[2,9,'n'],[9,4,'n'],[4,3,'g'],[8,10,'b'],[7,11,'n'],[5,12,'n'],[4,13,'n'],[3,14,'g'],[2,15,'n'],[21,17,'b'],[22,16,'b'],[9,23,'b']],
 };
-// 送ってもらった ChemDraw の図と同じ B12Br12: 緑の B、青い Br、手前は太線、奥は灰色
+// 緑の B、青い Br、手前は太線、奥は灰色
 function placeB12Br12(c) {
   const f = style.bondLength / 14.4;
-  const ids = B12BR12.A.map(([x, y, el]) => {
+  const ids = B12BR12.A.map(([x, y, z, el]) => {
     const a = addAtom(c.x + x * f, c.y + y * f, el);
+    a.z = z * f;
     a.color = el === 'B' ? '#339933' : '#0000ff';
     return a.id;
   });
@@ -2905,6 +2906,215 @@ document.addEventListener('paste', e => {
 });
 
 document.getElementById('clean-btn').addEventListener('click', cleanStructure);
+
+// =========================================================
+// 見やすい向き: 立体的な分子（正二十面体のかごなど）を、原子どうし・原子と線が重ならない向きに自動で回す
+// 平らに描かれた B12 のかごは、つながり方から正二十面体の立体座標を作り直してから探す
+// =========================================================
+function rebuildFlatCages(ids) {
+  const set = new Set(ids);
+  const nb = id => bondsOf(id).map(b => otherEnd(b, id)).filter(v => set.has(v));
+  const used = new Set();
+  // 正二十面体の頂点（edge = 1）と隣どうし
+  const V = ICOSA.V;   // 辺の長さ 1
+  const VA = V.map(() => []);
+  for (const [i, j] of ICOSA.E) { VA[i].push(j); VA[j].push(i); }
+  let rebuilt = 0;
+  const cages = [];
+  for (const id of ids) {
+    if (used.has(id)) continue;
+    // 5 本の結合でかごの仲間とつながる原子のまとまり（12 個）を探す
+    const cage = new Set([id]), st = [id];
+    const deg5 = x => nb(x).filter(y => nb(y).length >= 5).length >= 5;
+    if (!deg5(id)) continue;
+    while (st.length) { const u = st.pop(); for (const v of nb(u)) if (!cage.has(v) && deg5(v)) { cage.add(v); st.push(v); } }
+    if (cage.size !== 12) continue;
+    const C = [...cage];
+    C.forEach(x => used.add(x));
+    const cn = x => nb(x).filter(y => cage.has(y));
+    if (C.some(x => cn(x).length !== 5)) continue;
+    const pts = C.map(atomById);
+    const zs = pts.map(a => a.z || 0);
+    const exo = [];
+    for (const x of C) for (const y of nb(x)) if (!cage.has(y)) exo.push([x, y]);
+    cages.push({ atoms: C, exo });
+    if (Math.max(...zs) - Math.min(...zs) > style.bondLength * 0.5) continue;   // もう立体の座標がある
+    // 対応づけ: C[0] → 頂点 0、その 5 つの隣を輪の順に → 頂点 1..5
+    const map = new Map([[C[0], 0]]);
+    const ring = [cn(C[0])[0]];
+    while (ring.length < 5) { const last = ring[ring.length - 1]; const nx = cn(last).find(y => cn(C[0]).includes(y) && !ring.includes(y)); if (nx == null) break; ring.push(nx); }
+    if (ring.length < 5) continue;
+    ring.forEach((x, k) => map.set(x, 1 + k));
+    let guard = 0;
+    while (map.size < 12 && guard++ < 20) {
+      for (const x of C) {
+        if (map.has(x)) continue;
+        const mv = cn(x).filter(y => map.has(y)).map(y => map.get(y));
+        if (mv.length < 2) continue;
+        const cand = VA.map((_, vi) => vi).filter(vi => ![...map.values()].includes(vi) && mv.every(m => VA[vi].includes(m)));
+        if (cand.length === 1) map.set(x, cand[0]);
+      }
+    }
+    if (map.size < 12) continue;
+    const L = style.bondLength;
+    const cx = pts.reduce((t, a) => t + a.x, 0) / 12, cy = pts.reduce((t, a) => t + a.y, 0) / 12;
+    for (const x of C) { const v = V[map.get(x)], a = atomById(x); a.x = cx + v[0] * L; a.y = cy - v[2] * L; a.z = v[1] * L; }
+    // かごの外の原子（Br など）は、中心から外向きに
+    for (const x of C) {
+      const a = atomById(x);
+      const dx = a.x - cx, dy = a.y - cy, dz = a.z, n = Math.hypot(dx, dy, dz) || 1;
+      for (const y of nb(x)) {
+        if (cage.has(y)) continue;
+        const e = atomById(y);
+        const nx = a.x + dx / n * L * 1.1, ny = a.y + dy / n * L * 1.1, nz = a.z + dz / n * L * 1.1;
+        // その先につながる原子もいっしょに動かす
+        const sub = [y], seen = new Set([x, y]);
+        for (let k = 0; k < sub.length; k++) for (const w of bondsOf(sub[k]).map(b => otherEnd(b, sub[k]))) if (!seen.has(w) && !cage.has(w)) { seen.add(w); sub.push(w); }
+        const ddx = nx - e.x, ddy = ny - e.y, ddz = nz - (e.z || 0);
+        for (const w of sub) { const q = atomById(w); q.x += ddx; q.y += ddy; q.z = (q.z || 0) + ddz; }
+      }
+    }
+    rebuilt++;
+  }
+  return { rebuilt, cages };
+}
+function bestView() {
+  let ids = [...selectedAtomIds()];
+  if (!ids.length) ids = mol.atoms.map(a => a.id);
+  if (ids.length < 3) { showToast('回したい分子を選んでください'); return; }
+  commit();
+  const { rebuilt, cages } = rebuildFlatCages(ids);
+  const atoms = ids.map(atomById);
+  const n = atoms.length, L = style.bondLength;
+  const idx = new Map(ids.map((id, i) => [id, i]));
+  const c = { x: atoms.reduce((t, a) => t + a.x, 0) / n, y: atoms.reduce((t, a) => t + a.y, 0) / n, z: atoms.reduce((t, a) => t + (a.z || 0), 0) / n };
+  let P = atoms.map(a => [a.x - c.x, a.y - c.y, (a.z || 0) - c.z]);
+  if (Math.max(...P.map(p => Math.abs(p[2]))) < L * 0.2) { undoStack.pop(); showToast('奥行きのない分子です（3D 回転や立体の座標がある分子で使えます）'); return; }
+  // かごがあるときは、かごの辺を標準の 1.3 倍にそろえる（原子記号が入るすき間を作る）
+  const cageSet = new Set(), exoOf = new Map();   // exo 原子 → かごの原子
+  for (const cg of cages) {
+    cg.atoms.forEach(x => cageSet.add(idx.get(x)));
+    for (const [x, y] of cg.exo) if (idx.has(y) && bondsOf(y).length === 1) exoOf.set(idx.get(y), idx.get(x));
+  }
+  if (cages.length) {
+    const cb = mol.bonds.filter(b => cageSet.has(idx.get(b.a)) && cageSet.has(idx.get(b.b)));
+    const e = cb.reduce((t, b) => { const p = P[idx.get(b.a)], q = P[idx.get(b.b)]; return t + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }, 0) / cb.length;
+    const f = L * 2.2 / e;
+    P = P.map(p => p.map(t => t * f));
+  }
+  const bl = mol.bonds.filter(b => idx.has(b.a) && idx.has(b.b)).map(b => [idx.get(b.a), idx.get(b.b)]);
+  const segD = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((px - ax) * dx + (py - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
+  // かごの外の原子（Br など）は、紙の上で中心から放射状に、同じ長さで描く（奥の原子の Br も隠れない）
+  const exoLen = L * 1.35;
+  const layout = (d, u, v, tweak) => {
+    const Q = P.map(p => [p[0] * u[0] + p[1] * u[1] + p[2] * u[2], p[0] * v[0] + p[1] * v[1] + p[2] * v[2], -(p[0] * d[0] + p[1] * d[1] + p[2] * d[2])]);
+    let cen = 0;
+    if (exoOf.size) {
+      const cc = [...cageSet], mx = cc.reduce((t, i) => t + Q[i][0], 0) / cc.length, my = cc.reduce((t, i) => t + Q[i][1], 0) / cc.length;
+      cen = Infinity;
+      // 放射の向きを求め、近すぎる向きどうしは少しずつ開いて、外の原子どうしが重ならないようにする
+      const list = [...exoOf].map(([e, b]) => { const dx = Q[b][0] - mx, dy = Q[b][1] - my; cen = Math.min(cen, Math.hypot(dx, dy)); return { e, b, t: Math.atan2(dy, dx) }; });
+      list.sort((p, q) => p.t - q.t);
+      const m = list.length, gap = 2 * Math.PI / m * 0.8;
+      for (let it = 0; it < 60 && m > 1; it++) {
+        let moved = false;
+        for (let i = 0; i < m; i++) {
+          const p = list[i], q = list[(i + 1) % m];
+          let d = q.t - p.t; if (i === m - 1) d += 2 * Math.PI;
+          if (d < gap) { const s2 = (gap - d) / 2; p.t -= s2; q.t += s2; moved = true; }
+        }
+        if (!moved) break;
+      }
+      // 外の原子は、かごの輪郭より外に出す（手前の内側の原子の Br がかごに重ならない）
+      const Rc = Math.max(...cc.map(i => Math.hypot(Q[i][0] - mx, Q[i][1] - my)));
+      for (const { e, b, t } of list) {
+        const ux = Math.cos(t), uy = Math.sin(t);
+        const bx = Q[b][0] - mx, by = Q[b][1] - my;
+        // 原子 b から向き t に進んで、中心からの距離が Rc + 0.75·exoLen になる点（短すぎるときは exoLen）
+        const R = Rc + exoLen * 0.75, pb = bx * ux + by * uy, q = bx * bx + by * by;
+        const sLen = Math.max(exoLen, -pb + Math.sqrt(Math.max(0, pb * pb - q + R * R)));
+        Q[e][0] = Q[b][0] + ux * sLen; Q[e][1] = Q[b][1] + uy * sLen;
+      }
+      // 結合の線が他の原子記号をかすめるときは、向きを少しだけずらす
+      if (tweak) for (const it of list) {
+        const { e, b } = it, bx = Q[b][0] - mx, by = Q[b][1] - my, q = bx * bx + by * by;
+        const R = Rc + exoLen * 0.75;
+        let bestC = -Infinity, bestP = null;
+        for (let o = -0.35; o <= 0.351; o += 0.05) {
+          const t = it.t + o, ux = Math.cos(t), uy = Math.sin(t), pb = bx * ux + by * uy;
+          const sLen = Math.max(exoLen, -pb + Math.sqrt(Math.max(0, pb * pb - q + R * R)));
+          const ex = Q[b][0] + ux * sLen, ey = Q[b][1] + uy * sLen;
+          let cl = Infinity;
+          for (let i = 0; i < Q.length; i++) {
+            if (i === e || i === b) continue;
+            cl = Math.min(cl, segD(Q[i][0] / 1.5, Q[i][1], Q[b][0] / 1.5, Q[b][1], ex / 1.5, ey) * 1.4, Math.hypot((Q[i][0] - ex) / 1.5, Q[i][1] - ey));
+          }
+          cl = Math.min(cl, style.fontSize * 1.2) - Math.abs(o) * 2;
+          if (cl > bestC) { bestC = cl; bestP = [ex, ey]; }
+        }
+        Q[e][0] = bestP[0]; Q[e][1] = bestP[1];
+      }
+    }
+    return { Q, cen };
+  };
+  const scoreOf = Q => {
+    let m1 = Infinity;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const dd = Math.hypot((Q[i][0] - Q[j][0]) / 1.5, Q[i][1] - Q[j][1]); if (dd < m1) m1 = dd; }
+    let m2 = Infinity;
+    for (let i = 0; i < n; i++) for (const [a, b] of bl) { if (a === i || b === i) continue; const dd = segD(Q[i][0] / 1.5, Q[i][1], Q[a][0] / 1.5, Q[a][1], Q[b][0] / 1.5, Q[b][1]); if (dd < m2) m2 = dd; }
+    return { m1, m2 };
+  };
+  let best = null;
+  const N = 1600;
+  for (let k = 0; k < N; k++) {
+    const zz = 1 - (k + 0.5) / N, r = Math.sqrt(1 - zz * zz), th = k * 2.399963;
+    if (zz < 0) break;   // 反対側からの眺めは鏡に映した形なので半球だけでよい
+    const d = [r * Math.cos(th), r * Math.sin(th), zz];
+    let u = Math.abs(d[2]) < 0.9 ? [-d[1], d[0], 0] : [0, -d[2], d[1]];
+    const un = Math.hypot(...u); u = u.map(t => t / un);
+    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const { Q, cen } = layout(d, u, v);
+    const { m1, m2 } = scoreOf(Q);
+    let score = Math.min(m1, m2 * 2.2) + 0.1 * (m1 + m2);
+    if (exoOf.size) score = Math.min(score, cen * 1.2);   // 中心に重なるかごの原子があると、放射の向きが決まらない
+    if (!best || score > best.score) best = { score, d, u, v };
+  }
+  let { Q } = layout(best.d, best.u, best.v, false);
+  // 画面の中で回して、左右対称に近い向きに（いちばん外の原子を真上に）
+  const cx0 = Q.reduce((t, q) => t + q[0], 0) / n, cy0 = Q.reduce((t, q) => t + q[1], 0) / n;
+  let bestT = 0, bestSym = Infinity;
+  for (let s = 0; s < 360; s += 1) {
+    const t = s * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+    const R2 = Q.map(([x, y]) => [(x - cx0) * ct - (y - cy0) * st, (x - cx0) * st + (y - cy0) * ct]);
+    // 左右の鏡像との食い違い（それぞれの点に最も近い鏡像の点までの距離の和）
+    let sym = 0;
+    for (const [x, y] of R2) { let m = Infinity; for (const [x2, y2] of R2) m = Math.min(m, Math.hypot(x + x2, y - y2)); sym += m; }
+    // 同じくらいなら、いちばん上に原子が来る向き
+    const top = Math.min(...R2.map(q => q[1]));
+    const val = sym - 0.02 * Math.abs(top);
+    if (val < bestSym) { bestSym = val; bestT = t; }
+  }
+  const ct = Math.cos(bestT), st = Math.sin(bestT);
+  Q = Q.map(([x, y, z]) => [(x - cx0) * ct - (y - cy0) * st, (x - cx0) * st + (y - cy0) * ct, z]);
+  // 原子記号が重なるなら少しだけ広げる（最大 1.6 倍）
+  let mn = Infinity;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) mn = Math.min(mn, Math.hypot(Q[i][0] - Q[j][0], Q[i][1] - Q[j][1]));
+  const need = style.fontSize * 1.35, k = mn < need ? Math.min(1.6, need / mn) : 1;
+  atoms.forEach((a, i) => { a.x = c.x + Q[i][0] * k; a.y = c.y + Q[i][1] * k; a.z = c.z + Q[i][2] * k; });
+  // 奥の結合は灰色の細線、手前の結合は太線にして立体感を出す
+  const zs = atoms.map(a => a.z), span = Math.max(...zs) - Math.min(...zs) || 1;
+  for (const b of mol.bonds) {
+    if (!idx.has(b.a) || !idx.has(b.b)) continue;
+    const z = (atomById(b.a).z + atomById(b.b).z) / 2 - c.z;
+    delete b.depth; if (b.stereo === 'bold') delete b.stereo; if (b.color === '#999999') delete b.color;
+    if (b.order > 1) continue;
+    if (z < -span * 0.1) { b.depth = -1; b.color = '#999999'; }
+    else if (z > span * 0.1) { b.depth = 1; b.stereo = 'bold'; }
+  }
+  changed();
+  showToast((rebuilt ? '正二十面体の立体の形を作り直して、' : '') + '原子が重ならない向きに回しました（⌘Z で元に戻せます）');
+}
+document.getElementById('bestview-btn').addEventListener('click', bestView);
 
 // 万一ページがずれても、ツールバーが見える位置に戻す
 for (const t of [window, document.querySelector('main')]) t.addEventListener('scroll', () => { if (t === window ? window.scrollY || window.scrollX : t.scrollTop || t.scrollLeft) { if (t === window) window.scrollTo(0, 0); else { t.scrollTop = 0; t.scrollLeft = 0; } } });
