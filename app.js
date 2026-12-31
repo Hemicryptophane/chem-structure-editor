@@ -1375,6 +1375,13 @@ function render() {
     const pts = br ? B12BR12.A.map(([x, y]) => ({ x: pointer.x + x * f, y: pointer.y + y * f })) : icosaPoints(pointer, tool.variant);
     for (const [i, j] of (br ? B12BR12.B : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
+  if (tool.kind === 'usertpl' && pointer && !drag) {
+    const t = userTemplates()[tool.idx];
+    if (t) {
+      const pos = new Map(t.mol.atoms.map(a => [a.id, a]));
+      for (const b of t.mol.bonds) { const a1 = pos.get(b.a), a2 = pos.get(b.b); if (a1 && a2) el('line', { class: 'preview', x1: pointer.x + a1.x, y1: pointer.y + a1.y, x2: pointer.x + a2.x, y2: pointer.y + a2.y }, root); }
+    }
+  }
   if (drag && drag.chainPreview) {
     const cp = drag.chainPreview;
     el('polyline', { class: 'preview', points: [cp.from, ...cp.pts].map(q => `${q.x},${q.y}`).join(' '), fill: 'none' }, root);
@@ -1594,7 +1601,7 @@ svg.addEventListener('pointermove', evt => {
   if (!drag) {
     const h = hitTest(p);
     pointer = p;
-    if (tool.kind === 'ring' || tool.kind === 'fill' || tool.kind === 'icosa' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
+    if (tool.kind === 'ring' || tool.kind === 'fill' || tool.kind === 'icosa' || tool.kind === 'usertpl' || JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; render(); }
     return;
   }
   if (dist(p, drag.start) > u(4)) drag.moved = true;
@@ -1753,6 +1760,11 @@ svg.addEventListener('pointerup', evt => {
     return;
   }
 
+  if (tool.kind === 'usertpl') {
+    const t = userTemplates()[tool.idx];
+    if (t) placeUserTemplate(t, p);
+    return;
+  }
   if (tool.kind === 'icosa') {
     commit();
     placeIcosahedron(p, tool.variant || 'plain');
@@ -2138,6 +2150,7 @@ function setTool(t) {
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
       (tt === 'legend' && tool.kind === 'legend' && !!tool.solid === (btn.dataset.solid === '1')) ||
+      (tt === 'usertpl' && tool.kind === 'usertpl') ||
       (tt === 'icosa' && tool.kind === 'icosa' && (btn.dataset.variant || 'plain') === (tool.variant || 'plain')) ||
       (tt === 'charge' && tool.kind === 'charge' && +btn.dataset.delta === tool.delta) ||
       (tt.startsWith('bond') && tool.kind === 'bond' && +tt.slice(4) === tool.order &&
@@ -2925,6 +2938,132 @@ document.addEventListener('paste', e => {
 });
 
 document.getElementById('clean-btn').addEventListener('click', cleanStructure);
+
+// =========================================================
+// マイテンプレート: 選んだ構造やファイルを登録して、何度でも置ける（このブラウザに保存）
+// =========================================================
+const TPL_KEY = 'chem-user-templates';
+function userTemplates() {
+  try { return JSON.parse(localStorage.getItem(TPL_KEY)) || []; } catch (e) { return []; }
+}
+function saveUserTemplates(list) {
+  try { localStorage.setItem(TPL_KEY, JSON.stringify(list)); return true; }
+  catch (e) { showToast('保存できませんでした（ブラウザの保存領域がいっぱいです）'); return false; }
+}
+// 構造の中心が (0,0) になるように動かし、結合の長さを標準（14.4 pt）にそろえた単位で記録する
+function normalizeTemplate(sub) {
+  const pts = [];
+  for (const a of sub.atoms) pts.push(a);
+  for (const key of ['texts', 'shapes']) for (const o of sub[key] || []) if (typeof o.x === 'number') pts.push(o);
+  if (!pts.length) return null;
+  const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  for (const key of ['atoms', 'arrows', 'texts', 'brackets', 'shapes']) for (const o of sub[key] || []) shiftPoints(o, -cx, -cy);
+  return { atoms: [], bonds: [], arrows: [], texts: [], brackets: [], shapes: [], fills: [], ...sub };
+}
+function formulaName(sub) {
+  const cnt = {};
+  for (const a of sub.atoms) { const e = a.el || 'C'; cnt[e] = (cnt[e] || 0) + 1; }
+  const keys = Object.keys(cnt).sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : a.localeCompare(b)));
+  return keys.map(k => k + (cnt[k] > 1 ? cnt[k] : '')).join('') || '構造';
+}
+function addUserTemplate(sub, name) {
+  const m = normalizeTemplate(JSON.parse(JSON.stringify(sub)));
+  if (!m) { showToast('登録できるものがありません'); return; }
+  const list = userTemplates();
+  list.push({ name: name || formulaName(m), mol: m, bondLength: style.bondLength });
+  if (saveUserTemplates(list)) {
+    showToast(`「${list[list.length - 1].name}」をマイテンプレートに登録しました（☆ ボタンから置けます）`);
+    renderTplMenu();
+  }
+}
+function placeUserTemplate(t, p) {
+  const src = JSON.parse(JSON.stringify(t.mol));
+  commit();
+  const idMap = new Map();
+  for (const a of src.atoms || []) { const nid = nextId++; idMap.set(a.id, nid); a.id = nid; }
+  for (const b of src.bonds || []) { b.id = nextId++; b.a = idMap.get(b.a); b.b = idMap.get(b.b); }
+  for (const f of src.fills || []) { f.id = nextId++; f.atoms = f.atoms.map(id => idMap.get(id)); }
+  for (const key of ['arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) o.id = nextId++;
+  for (const key of ['atoms', 'arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) shiftPoints(o, p.x, p.y);
+  for (const key of ['atoms', 'bonds', 'arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) mol[key].push(o);
+  // 塗りは後ろに敷く（もとの重なり順を保つ）
+  for (const f of src.fills || []) { if (f.layer === 'front') mol.fills.push(f); else mol.fills.unshift(f); }
+  changed();
+}
+let tplMenu = null;
+const tplBtn = document.getElementById('mytpl-btn');
+function renderTplMenu() {
+  if (!tplMenu) return;
+  const list = userTemplates();
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  tplMenu.innerHTML = `
+    <div class="tpl-head">マイテンプレート</div>
+    <div class="tpl-add"><input id="tpl-name" type="text" placeholder="名前（空なら分子式）"><button id="tpl-save" title="選択ツールで選んだもの（選んでいなければ全部）を登録">選んだものを登録</button></div>
+    <button id="tpl-from-file" class="tpl-wide" title="ChemDraw ファイル（.cdx / .cdxml）の図をそのまま登録">ファイルから登録…</button>
+    <div class="tpl-list">${list.length ? list.map((t, i) => `<div class="tpl-item${tool.kind === 'usertpl' && tool.idx === i ? ' active' : ''}" data-i="${i}"><span class="tpl-name" title="クリックしてから描画エリアをクリックすると置けます">${esc(t.name)}</span><span class="tpl-n">${t.mol.atoms.length} 原子</span><button class="tpl-ren" data-ren="${i}" title="名前を変える">✎</button><button class="tpl-del" data-del="${i}" title="このテンプレートを削除">×</button></div>`).join('') : '<div class="tpl-empty">まだありません。構造を選んで「選んだものを登録」を押すか、ファイルから登録してください。</div>'}</div>
+    <div class="tpl-hint">このブラウザに保存されます</div>`;
+  const nameInp = tplMenu.querySelector('#tpl-name');
+  nameInp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') tplMenu.querySelector('#tpl-save').click(); });
+  tplMenu.querySelector('#tpl-save').addEventListener('click', () => {
+    let sub = selectedSubset();
+    if (!sub) sub = mol.atoms.length || mol.texts.length || mol.shapes.length || mol.arrows.length ? JSON.parse(JSON.stringify({ ...mol, atoms: mol.atoms, bonds: mol.bonds })) : null;
+    if (!sub) { showToast('登録するものがありません（構造を描くか、ファイルを開いてください）'); return; }
+    delete sub.font;
+    addUserTemplate(sub, nameInp.value.trim());
+  });
+  tplMenu.querySelector('#tpl-from-file').addEventListener('click', () => document.getElementById('tpl-file-input').click());
+  for (const it of tplMenu.querySelectorAll('.tpl-item')) it.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    setTool({ kind: 'usertpl', idx: +it.dataset.i });
+    closeTplMenu();
+    showToast(`「${userTemplates()[+it.dataset.i].name}」: 描画エリアをクリックすると置けます`);
+    render();
+  });
+  for (const b of tplMenu.querySelectorAll('[data-del]')) b.addEventListener('click', () => {
+    const l = userTemplates(), i = +b.dataset.del;
+    const [gone] = l.splice(i, 1);
+    if (tool.kind === 'usertpl') setTool({ kind: 'select' });
+    saveUserTemplates(l); renderTplMenu();
+    showToast(`「${gone.name}」を削除しました`);
+  });
+  for (const b of tplMenu.querySelectorAll('[data-ren]')) b.addEventListener('click', () => {
+    const it = b.closest('.tpl-item'), i = +b.dataset.ren, span = it.querySelector('.tpl-name');
+    const inp = document.createElement('input'); inp.type = 'text'; inp.value = userTemplates()[i].name; inp.className = 'tpl-rename';
+    span.replaceWith(inp); inp.focus(); inp.select();
+    const done = ok => { const l = userTemplates(); if (ok && inp.value.trim()) { l[i].name = inp.value.trim(); saveUserTemplates(l); } renderTplMenu(); };
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+    inp.addEventListener('blur', () => done(true));
+  });
+}
+function closeTplMenu() { if (tplMenu) tplMenu.hidden = true; }
+tplBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  if (!tplMenu) {
+    tplMenu = document.createElement('div');
+    tplMenu.className = 'tpl-menu';
+    document.body.appendChild(tplMenu);
+    tplMenu.addEventListener('pointerdown', e2 => e2.stopPropagation());
+  }
+  if (!tplMenu.hidden && tplMenu.dataset.open) { tplMenu.hidden = true; delete tplMenu.dataset.open; return; }
+  renderTplMenu();
+  tplMenu.hidden = false; tplMenu.dataset.open = '1';
+  const r = tplBtn.getBoundingClientRect();
+  const w = tplMenu.offsetWidth || 300;
+  tplMenu.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left)) + 'px';
+  tplMenu.style.top = (r.bottom + 6) + 'px';
+});
+document.addEventListener('pointerdown', () => { if (tplMenu && !tplMenu.hidden) { tplMenu.hidden = true; delete tplMenu.dataset.open; } });
+document.getElementById('tpl-file-input').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const { mol: loaded } = CDX.load(await file.arrayBuffer(), file.name);
+    if (!loaded.atoms.length && !loaded.texts.length && !loaded.shapes.length) { showToast('このファイルには登録できる図がありませんでした'); return; }
+    addUserTemplate(loaded, file.name.replace(/\.[^.]+$/, ''));
+  } catch (err) { showToast('読み込めませんでした: ' + err.message); }
+});
+
 
 // =========================================================
 // 見やすい向き: 立体的な分子（正二十面体のかごなど）を、原子どうし・原子と線が重ならない向きに自動で回す
