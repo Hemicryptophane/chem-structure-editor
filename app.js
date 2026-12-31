@@ -2636,7 +2636,7 @@ ExportImg.init({ getCleanSvg, showToast, baseName: () => lastFileName });
 // 構造を整える（ChemDraw の Clean Up と同じ考え方）: 環の外の結合を標準の長さ・120° にそろえる
 // 環（環が縮合したまとまり）は形を変えずにそのまま動かす。単独のゆがんだ環は正多角形に直す
 // =========================================================
-function cleanStructure() {
+async function cleanStructure() {
   const sel = selectedAtomIds();
   // 対象: 選んだ原子を含む分子（何も選んでいなければ全部）
   const adj = new Map(mol.atoms.map(a => [a.id, []]));
@@ -2678,10 +2678,55 @@ function cleanStructure() {
   }
   commit();
   const L = style.bondLength;
-  const has3D = id => { const a = atomById(id); return a && (a.z || a.depth); };
+  // 直した環は、辺の向きが 30° 刻みになるよう中心のまわりで少し回す（教科書と同じ向きに）
+  const snapGroup = (ids, bondsIn) => {
+    const pts = ids.map(atomById), n = pts.length;
+    const cx = pts.reduce((t, a) => t + a.x, 0) / n, cy = pts.reduce((t, a) => t + a.y, 0) / n;
+    const b = bondsIn[0], A = atomById(b.a), B = atomById(b.b);
+    const t0 = Math.atan2(B.y - A.y, B.x - A.x), step = Math.PI / 6;
+    const d = Math.round(t0 / step) * step - t0, c = Math.cos(d), si = Math.sin(d);
+    for (const p of pts) { const x = p.x - cx, y = p.y - cy; p.x = cx + x * c - y * si; p.y = cy + x * si + y * c; }
+  };
+  // 縮合した環（ナフタレンなど）がゆがんでいたら、OpenChemLib で理想の形を作り、元の向きに合わせて置き直す
+  for (const g of new Set(group.values())) {
+    if (g.length < 5) continue;
+    const inG = new Set(g);
+    const gb = mol.bonds.filter(b => inG.has(b.a) && inG.has(b.b));
+    if (gb.length <= g.length) continue;   // 単独の環はあとで
+    if (g.some(id => gb.filter(b => b.a === id || b.b === id).length > 3)) continue;   // かご形（正二十面体など）は触らない
+    if (!gb.some(b => Math.abs(dist(atomById(b.a), atomById(b.b)) - L) > L * 0.04)) continue;
+    let OCL;
+    try { OCL = await Model3D.loadOCL(); } catch (e) { continue; }
+    try {
+      const idx = new Map(g.map((id, n) => [id, n]));
+      const m = new OCL.Molecule(g.length, gb.length);
+      for (const id of g) { const a = atomById(id); let z = 6; try { if (isLabeled(a) && ELEMENT_SET.has(a.el)) z = OCL.Molecule.getAtomicNoFromLabel(a.el); } catch (e) { z = 6; } m.addAtom(z); }
+      for (const b of gb) m.setBondOrder(m.addBond(idx.get(b.a), idx.get(b.b)), Math.min(3, b.order || 1));
+      m.inventCoordinates();
+      let P = g.map((_, n) => [m.getAtomX(n), -m.getAtomY(n)]);
+      const ml = gb.reduce((t, b) => t + Math.hypot(P[idx.get(b.a)][0] - P[idx.get(b.b)][0], P[idx.get(b.a)][1] - P[idx.get(b.b)][1]), 0) / gb.length || 1;
+      P = P.map(([x, y]) => [x * L / ml, y * L / ml]);
+      const Q = g.map(id => { const a = atomById(id); return [a.x, a.y]; });
+      const cen = A => [A.reduce((t, p) => t + p[0], 0) / A.length, A.reduce((t, p) => t + p[1], 0) / A.length];
+      const cq = cen(Q);
+      let best = null;
+      for (const flip of [1, -1]) {
+        const R0 = P.map(([x, y]) => [x, y * flip]), cp = cen(R0);
+        const Pc = R0.map(([x, y]) => [x - cp[0], y - cp[1]]), Qc = Q.map(([x, y]) => [x - cq[0], y - cq[1]]);
+        let sn = 0, cs = 0;
+        Pc.forEach(([x, y], i) => { sn += x * Qc[i][1] - y * Qc[i][0]; cs += x * Qc[i][0] + y * Qc[i][1]; });
+        const t = Math.atan2(sn, cs), c = Math.cos(t), si = Math.sin(t);
+        const out = Pc.map(([x, y]) => [x * c - y * si + cq[0], x * si + y * c + cq[1]]);
+        const err = out.reduce((e, p, i) => e + (p[0] - Q[i][0]) ** 2 + (p[1] - Q[i][1]) ** 2, 0);
+        if (!best || err < best.err) best = { err, out };
+      }
+      g.forEach((id, i) => { const a = atomById(id); a.x = best.out[i][0]; a.y = best.out[i][1]; if (a.z) a.z = 0; });
+      snapGroup(g, gb);
+    } catch (e) { /* 形を作れなかった環はそのまま */ }
+  }
   // 単独の環（縮合していない）がゆがんでいたら正多角形に
   for (const g of new Set(group.values())) {
-    if (g.length < 3 || g.some(has3D)) continue;
+    if (g.length < 3) continue;
     const inG = new Set(g);
     const gb = mol.bonds.filter(b => inG.has(b.a) && inG.has(b.b));
     if (gb.length !== g.length || g.some(id => gb.filter(b => b.a === id || b.b === id).length !== 2)) continue;
@@ -2695,7 +2740,8 @@ function cleanStructure() {
     const dir = area > 0 ? 1 : -1, a0 = Math.atan2(pts[0].y - cy, pts[0].x - cx);
     const bad = pts.some((p, i) => Math.abs(dist(p, pts[(i + 1) % n]) - L) > L * 0.03) || pts.some(p => Math.abs(dist(p, { x: cx, y: cy }) - R) > L * 0.03);
     if (!bad) continue;
-    pts.forEach((p, i) => { const t = a0 + dir * i * 2 * Math.PI / n; p.x = cx + R * Math.cos(t); p.y = cy + R * Math.sin(t); });
+    pts.forEach((p, i) => { const t = a0 + dir * i * 2 * Math.PI / n; p.x = cx + R * Math.cos(t); p.y = cy + R * Math.sin(t); if (p.z) p.z = 0; });
+    snapGroup(order, gb);
   }
   const orig = new Map(mol.atoms.map(a => [a.id, { x: a.x, y: a.y }]));
   const norm = t => { t %= 2 * Math.PI; return t < 0 ? t + 2 * Math.PI : t; };
