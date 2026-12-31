@@ -2906,6 +2906,9 @@ document.addEventListener('paste', e => {
 
 document.getElementById('clean-btn').addEventListener('click', cleanStructure);
 
+// 万一ページがずれても、ツールバーが見える位置に戻す
+for (const t of [window, document.querySelector('main')]) t.addEventListener('scroll', () => { if (t === window ? window.scrollY || window.scrollX : t.scrollTop || t.scrollLeft) { if (t === window) window.scrollTo(0, 0); else { t.scrollTop = 0; t.scrollLeft = 0; } } });
+
 // 背景のマス目（画面に見えるだけで、保存・書き出しには入らない）
 let gridOn = localStorage.getItem('chem-grid') === '1';
 function updateGrid() {

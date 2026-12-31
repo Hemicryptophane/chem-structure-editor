@@ -3,6 +3,7 @@
 html, body {
   margin: 0;
   height: 100%;
+  overflow: hidden;   /* ページ全体はスクロールさせない（ツールバーが画面の外に消えないように） */
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
   color: #1d2330;
   background: #eef0f4;
@@ -60,12 +61,16 @@ body {
 main {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   padding: 12px;
 }
 
 #canvas {
-  width: 100%;
-  height: 100%;
+  /* 描画エリアは main の中にぴったり固定（ブラウザによって大きく広がってしまわないように） */
+  position: absolute;
+  top: 12px; left: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
   background: #fff;
   border: 1px solid #d6dae2;
   border-radius: 8px;
@@ -285,6 +290,7 @@ main { position: relative; }
   /* iPhone は 16px 未満の入力欄で勝手に拡大するので 16px に */
   .fs-main input, .text-bar input#font-size, .atom-label-input, .style-select { font-size: 16px; }
   main { padding: 4px; }
+  #canvas { top: 4px; left: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
   #canvas { border-radius: 6px; }
   #hint { display: none; }
   .status { justify-content: flex-end; padding: 2px 10px 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
