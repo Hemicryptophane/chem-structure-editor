@@ -73,6 +73,7 @@ let hover = null;            // { type: 'atom'|'bond', id }
 let drag = null;             // ドラッグ中の情報
 let selection = new Set();   // 'a12' / 'b5' のような文字列
 let pointer = null;          // マウスの現在位置（環のプレビュー用）
+let selBox = null;            // 選択範囲の枠（回転パネルの位置に使う）
 let rotateHandle = null;     // 回転ハンドルの位置
 let scaleHandle = null;      // 拡大縮小ハンドルの位置
 let textBoxes = new Map();   // テキストの表示範囲（当たり判定用）
@@ -1207,6 +1208,7 @@ function render() {
   }
   // 選択範囲の枠と回転ハンドル
   rotateHandle = null;
+  selBox = null;
   scaleHandle = null;
   // 選択範囲の外形（丸は半径、テキストは文字の範囲まで含める）
   const ext = selectedPoints().map(q => ({ x: q.x, y: q.y }));
@@ -1230,6 +1232,7 @@ function render() {
     el('circle', { cx: hx, cy: hy, r: u(8) }, h);
     el('text', { x: hx, y: hy + u(4), 'text-anchor': 'middle', 'font-size': u(12), class: 'rotate-arrow' }, h).textContent = '↻';
     rotateHandle = { x: hx, y: hy };
+    selBox = { x0, y0, x1, y1 };
     // 右下の角: 拡大縮小ハンドル
     el('rect', { class: 'scale-handle', x: x1 - u(5), y: y1 - u(5), width: u(10), height: u(10) }, root);
     scaleHandle = { x: x1, y: y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
@@ -1413,6 +1416,7 @@ function render() {
   updateFormulaBox();
   updateBondPanel();
   updateArrowPanel();
+  updateRotatePanel();
   updateGrid();
   {
     const fsel = document.getElementById('font-family');
@@ -3073,6 +3077,43 @@ function startAtomLabelEdit(atom) {
 // 原子を 1 つ選んだとき: 結合の長さ（%）と角度（°）を数値で決めるパネル
 // =========================================================
 let bondPanel = null, bondPanelState = null;
+// 選んだものを角度を指定して回す小さなパネル（選択枠の右上）
+let rotatePanel = null;
+function rotateSelectionBy(deg) {
+  const pts = selectedPoints();
+  if (pts.length < 2 || !deg) return;
+  const cx = pts.reduce((t, a) => t + a.x, 0) / pts.length, cy = pts.reduce((t, a) => t + a.y, 0) / pts.length;
+  const a = -deg * Math.PI / 180;   // 画面は下向きが +y なので、反時計回りを + にするため符号を反転
+  const c = Math.cos(a), si = Math.sin(a);
+  commit();
+  for (const q of pts) { const dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * c - dy * si; q.y = cy + dx * si + dy * c; }
+  changed();
+}
+function updateRotatePanel() {
+  if (!selBox || drag || editing || tool.kind !== 'select') { if (rotatePanel) rotatePanel.hidden = true; return; }
+  if (!rotatePanel) {
+    rotatePanel = document.createElement('div');
+    rotatePanel.className = 'bond-panel rotate-panel';
+    rotatePanel.innerHTML = `
+      <div class="bp-row"><span>回転</span><input id="rp-deg" type="number" step="1" value="90"> °<button id="rp-go" title="入れた角度だけ回す（＋は反時計回り、−は時計回り）">回す</button></div>
+      <div class="bp-row"><span></span><button data-rp="90" title="反時計回りに 90°">↺ 90°</button><button data-rp="-90" title="時計回りに 90°">↻ 90°</button><button data-rp="180">180°</button></div>
+      <div class="bp-hint">＋は反時計回り、−は時計回り</div>`;
+    svg.parentElement.appendChild(rotatePanel);
+    rotatePanel.addEventListener('pointerdown', e => e.stopPropagation());
+    const inp = rotatePanel.querySelector('#rp-deg');
+    const go = () => { const v = parseFloat(inp.value); if (isFinite(v)) rotateSelectionBy(v); };
+    rotatePanel.querySelector('#rp-go').addEventListener('click', go);
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(); } if (e.key === 'Escape') inp.blur(); });
+    for (const b of rotatePanel.querySelectorAll('[data-rp]')) b.addEventListener('click', () => rotateSelectionBy(+b.dataset.rp));
+  }
+  rotatePanel.hidden = false;
+  const k = scale(), r = svg.getBoundingClientRect(), mr = svg.parentElement.getBoundingClientRect();
+  let left = r.left - mr.left + view.ox + selBox.x1 * k + 14;
+  const w = rotatePanel.offsetWidth || 230;
+  if (left + w > mr.width - 4) left = Math.max(4, r.left - mr.left + view.ox + selBox.x0 * k - w - 14);
+  rotatePanel.style.left = left + 'px';
+  rotatePanel.style.top = Math.max(4, r.top - mr.top + view.oy + selBox.y0 * k) + 'px';
+}
 // 矢印をクリック（選択）したら、その場で太さを選べる小さなパネル
 let arrowPanel = null;
 const ARROW_WIDTHS = [[1, '標準'], [1.5, '1.5 倍'], [2, '2 倍'], [3, '3 倍']];
