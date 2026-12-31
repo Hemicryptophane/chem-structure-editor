@@ -508,6 +508,21 @@ function placeB12Br12(c, mono) {
     if (!mono) a.color = el === 'B' ? '#339933' : '#0000ff';
     return a.id;
   });
+  if (mono) {
+    // 3D 回転用: Br を本物の立体の位置に置く（かごの中心から B を通る向き、B–Br はどれも B–B の 1.1 倍）
+    const cage = ids.filter((id, i) => B12BR12.A[i][3] === 'B').map(atomById);
+    const cx = cage.reduce((t, a) => t + a.x, 0) / 12, cy = cage.reduce((t, a) => t + a.y, 0) / 12, cz = cage.reduce((t, a) => t + a.z, 0) / 12;
+    const e0 = B12BR12.B.find(([i, j]) => B12BR12.A[i][3] === 'B' && B12BR12.A[j][3] === 'B');
+    const p = atomById(ids[e0[0]]), q = atomById(ids[e0[1]]);
+    const len = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * 1.1;
+    for (const [i, j] of B12BR12.B) {
+      const ei = B12BR12.A[i][3], ej = B12BR12.A[j][3];
+      if (ei === ej) continue;
+      const b = atomById(ids[ei === 'B' ? i : j]), r = atomById(ids[ei === 'B' ? j : i]);
+      const dx = b.x - cx, dy = b.y - cy, dz = b.z - cz, d = Math.hypot(dx, dy, dz);
+      r.x = b.x + dx / d * len; r.y = b.y + dy / d * len; r.z = b.z + dz / d * len;
+    }
+  }
   for (const [i, j, kind] of B12BR12.B) {
     const b = addBond(ids[i], ids[j], 1);
     if (mono) continue;
