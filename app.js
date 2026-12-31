@@ -888,7 +888,7 @@ function drawBondHalo(g, bond) {
   const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
   const cut = Math.max(labelGap(A), len * 0.18), cutB = Math.max(labelGap(B), len * 0.18);
   const w = (bond.stereo === 'bold' ? style.boldWidth : style.lineWidth) + style.marginWidth * 1.5;
-  el('line', { class: 'bond-halo', x1: A.x + ux * cut, y1: A.y + uy * cut, x2: B.x - ux * cutB, y2: B.y - uy * cutB, stroke: '#fff', 'stroke-width': w, 'stroke-linecap': 'butt' }, g);
+  el('line', { class: 'bond-halo', x1: A.x + ux * cut, y1: A.y + uy * cut, x2: B.x - ux * cutB, y2: B.y - uy * cutB, stroke: '#000', 'stroke-width': w, 'stroke-linecap': 'butt' }, g);
 }
 
 function drawBond(g, bond) {
@@ -1279,13 +1279,23 @@ function render() {
 
   // 結合
   // 奥にある頂点の玉は結合より先に描く
-  const backBallsG = el('g', {}, root);
+  // 手前の結合の白い縁は、奥の線と奥の玉だけを切り抜くマスクにする（塗りつぶしを白く欠けさせない）
+  const hasFront = mol.bonds.some(b => b.depth > 0);
+  let haloMask = null;
+  if (hasFront) {
+    const mdefs = el('defs', {}, root);
+    haloMask = el('mask', { id: 'halo-mask', maskUnits: 'userSpaceOnUse', x: -1e5, y: -1e5, width: 2e5, height: 2e5 }, mdefs);
+    el('rect', { x: -1e5, y: -1e5, width: 2e5, height: 2e5, fill: '#fff' }, haloMask);
+  }
+  const backDepthG = el('g', hasFront ? { mask: 'url(#halo-mask)' } : {}, root);
+  const backBallsG = el('g', {}, backDepthG);
   for (const a of mol.atoms) if (a.dot && !isLabeled(a) && a.depth < 0) drawBall(backBallsG, a);
+  const backBondsG = el('g', { class: 'bond' }, backDepthG);
   const bondsG = el('g', { class: 'bond' }, root);
   // 奥の結合（depth<0）を先に、手前の結合（depth>0）を最後に描く。
   // 手前の結合の下には白い縁を敷いて、交差する奥の線だけを途切れさせる
-  for (const b of mol.bonds) if (b.depth < 0) drawBond(bondsG, b);
-  for (const b of mol.bonds) if (b.depth > 0) drawBondHalo(bondsG, b);
+  for (const b of mol.bonds) if (b.depth < 0) drawBond(backBondsG, b);
+  if (haloMask) for (const b of mol.bonds) if (b.depth > 0) drawBondHalo(haloMask, b);
   for (const b of mol.bonds) if (!b.depth) drawBond(bondsG, b);
   for (const b of mol.bonds) if (b.depth > 0) drawBond(bondsG, b);
 
