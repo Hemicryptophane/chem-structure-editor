@@ -2003,6 +2003,11 @@ document.addEventListener('keydown', evt => {
     return;
   }
   if (mod && evt.key.toLowerCase() === 'y') { evt.preventDefault(); redo(); return; }
+  if (mod && evt.shiftKey && evt.key.toLowerCase() === 'k') { evt.preventDefault(); cleanStructure(); return; }
+  if (mod && !evt.shiftKey && evt.key.toLowerCase() === 'c') { if (copySelection(false)) evt.preventDefault(); return; }
+  if (mod && !evt.shiftKey && evt.key.toLowerCase() === 'x') { if (copySelection(true)) evt.preventDefault(); return; }
+  if (mod && !evt.shiftKey && evt.key.toLowerCase() === 'v') { pasteSoon(); return; }
+  if (mod && !evt.shiftKey && evt.key.toLowerCase() === 'd') { evt.preventDefault(); if (copySelection(false, true)) pasteClip(clip); return; }
   if (mod && evt.key.toLowerCase() === 'a') {
     evt.preventDefault();
     selection = new Set([...mol.atoms.map(a => 'a' + a.id), ...mol.bonds.map(b => 'b' + b.id), ...mol.arrows.map(a => 'w' + a.id), ...mol.texts.map(t => 't' + t.id), ...mol.brackets.map(b => 'k' + b.id), ...mol.shapes.map(s => 'e' + s.id), ...mol.fills.map(f => 'f' + f.id)]);
@@ -2626,6 +2631,229 @@ function getCleanSvg() {
   }
 }
 ExportImg.init({ getCleanSvg, showToast, baseName: () => lastFileName });
+
+// =========================================================
+// 構造を整える（ChemDraw の Clean Up と同じ考え方）: 環の外の結合を標準の長さ・120° にそろえる
+// 環（環が縮合したまとまり）は形を変えずにそのまま動かす。単独のゆがんだ環は正多角形に直す
+// =========================================================
+function cleanStructure() {
+  const sel = selectedAtomIds();
+  // 対象: 選んだ原子を含む分子（何も選んでいなければ全部）
+  const adj = new Map(mol.atoms.map(a => [a.id, []]));
+  for (const b of mol.bonds) { if (adj.has(b.a) && adj.has(b.b)) { adj.get(b.a).push(b); adj.get(b.b).push(b); } }
+  const comps = [], seen = new Set();
+  for (const a of mol.atoms) {
+    if (seen.has(a.id)) continue;
+    const comp = [], st = [a.id]; seen.add(a.id);
+    while (st.length) { const u = st.pop(); comp.push(u); for (const b of adj.get(u)) { const v = otherEnd(b, u); if (!seen.has(v)) { seen.add(v); st.push(v); } } }
+    if (!sel.size || comp.some(id => sel.has(id))) comps.push(comp);
+  }
+  if (!comps.length) { showToast('整える構造がありません'); return; }
+  // 橋（環に入っていない結合）を求める
+  const disc = new Map(), low = new Map(), bridges = new Set();
+  let time = 0;
+  for (const comp of comps) {
+    const stack = [[comp[0], null, 0]];
+    disc.set(comp[0], time); low.set(comp[0], time); time++;
+    while (stack.length) {
+      const top = stack[stack.length - 1], [u, pb] = top, list = adj.get(u);
+      if (top[2] < list.length) {
+        const b = list[top[2]++];
+        if (b === pb) continue;
+        const v = otherEnd(b, u);
+        if (!disc.has(v)) { disc.set(v, time); low.set(v, time); time++; stack.push([v, b, 0]); }
+        else low.set(u, Math.min(low.get(u), disc.get(v)));
+      } else {
+        stack.pop();
+        if (stack.length) { const p = stack[stack.length - 1][0]; low.set(p, Math.min(low.get(p), low.get(u))); if (low.get(u) > disc.get(p)) bridges.add(pb); }
+      }
+    }
+  }
+  // 環のまとまり（橋以外の結合でつながる原子）
+  const group = new Map();
+  for (const comp of comps) for (const id of comp) {
+    if (group.has(id)) continue;
+    const g = [], st = [id]; group.set(id, g);
+    while (st.length) { const u = st.pop(); g.push(u); for (const b of adj.get(u)) { if (bridges.has(b)) continue; const v = otherEnd(b, u); if (!group.has(v)) { group.set(v, g); st.push(v); } } }
+  }
+  commit();
+  const L = style.bondLength;
+  const has3D = id => { const a = atomById(id); return a && (a.z || a.depth); };
+  // 単独の環（縮合していない）がゆがんでいたら正多角形に
+  for (const g of new Set(group.values())) {
+    if (g.length < 3 || g.some(has3D)) continue;
+    const inG = new Set(g);
+    const gb = mol.bonds.filter(b => inG.has(b.a) && inG.has(b.b));
+    if (gb.length !== g.length || g.some(id => gb.filter(b => b.a === id || b.b === id).length !== 2)) continue;
+    const order = [g[0]];
+    while (order.length < g.length) { const u = order[order.length - 1]; const nb = gb.filter(b => b.a === u || b.b === u).map(b => otherEnd(b, u)).find(v => !order.includes(v)); if (nb == null) break; order.push(nb); }
+    if (order.length !== g.length) continue;
+    const pts = order.map(atomById), n = pts.length;
+    const cx = pts.reduce((t, a) => t + a.x, 0) / n, cy = pts.reduce((t, a) => t + a.y, 0) / n;
+    const R = L / (2 * Math.sin(Math.PI / n));
+    let area = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; area += p.x * q.y - q.x * p.y; }
+    const dir = area > 0 ? 1 : -1, a0 = Math.atan2(pts[0].y - cy, pts[0].x - cx);
+    const bad = pts.some((p, i) => Math.abs(dist(p, pts[(i + 1) % n]) - L) > L * 0.03) || pts.some(p => Math.abs(dist(p, { x: cx, y: cy }) - R) > L * 0.03);
+    if (!bad) continue;
+    pts.forEach((p, i) => { const t = a0 + dir * i * 2 * Math.PI / n; p.x = cx + R * Math.cos(t); p.y = cy + R * Math.sin(t); });
+  }
+  const orig = new Map(mol.atoms.map(a => [a.id, { x: a.x, y: a.y }]));
+  const norm = t => { t %= 2 * Math.PI; return t < 0 ? t + 2 * Math.PI : t; };
+  const angDiff = (p, q) => { const d = Math.abs(norm(p) - norm(q)); return Math.min(d, 2 * Math.PI - d); };
+  for (const comp of comps) {
+    // 動かさない基準: いちばん大きい環のまとまり（なければ結合の多い原子）
+    let root = null;
+    for (const id of comp) { const g = group.get(id); if (!root || g.length > root.length || (g.length === root.length && adj.get(g[0]).length > adj.get(root[0]).length)) root = g; }
+    if (root.length === 1) root = [comp.reduce((m, id) => adj.get(id).length > adj.get(m).length ? id : m, comp[0])];
+    const placed = new Set(root), queue = [...root];
+    while (queue.length) {
+      const u = queue.shift(), A = atomById(u);
+      const todo = adj.get(u).filter(b => !placed.has(otherEnd(b, u)));
+      if (!todo.length) continue;
+      const exist = adj.get(u).filter(b => placed.has(otherEnd(b, u))).map(b => { const v = atomById(otherEnd(b, u)); return Math.atan2(v.y - A.y, v.x - A.x); });
+      const want = todo.map(b => { const v = orig.get(otherEnd(b, u)), o = orig.get(u); return Math.atan2(v.y - o.y, v.x - o.x); });
+      let dirs;
+      const linear = todo.length === 1 && exist.length === 1 && (todo[0].order === 3 || adj.get(u).some(b => b.order === 3) || (adj.get(u).length === 2 && adj.get(u).every(b => b.order === 2)));
+      if (exist.length === 0) {
+        const t0 = Math.round(want[0] / (Math.PI / 6)) * (Math.PI / 6);
+        dirs = todo.map((_, i) => t0 + i * 2 * Math.PI / todo.length);
+      } else if (exist.length === 1 && todo.length === 1) {
+        const c = linear ? [exist[0] + Math.PI] : [exist[0] + 2 * Math.PI / 3, exist[0] - 2 * Math.PI / 3];
+        dirs = [c.reduce((m, t) => angDiff(t, want[0]) < angDiff(m, want[0]) ? t : m, c[0])];
+      } else {
+        // いちばん広いすき間に等間隔で並べる（元の向きの順を保つ）
+        const ex = exist.map(norm).sort((p, q) => p - q);
+        let gs = ex[ex.length - 1], gap = ex[0] + 2 * Math.PI - ex[ex.length - 1];
+        for (let i = 1; i < ex.length; i++) if (ex[i] - ex[i - 1] > gap) { gap = ex[i] - ex[i - 1]; gs = ex[i - 1]; }
+        const slots = todo.map((_, i) => gs + gap * (i + 1) / (todo.length + 1));
+        const rel = want.map((t, i) => [norm(t - gs), i]).sort((p, q) => p[0] - q[0]);
+        dirs = []; rel.forEach(([, i], k) => { dirs[i] = slots[k]; });
+      }
+      todo.forEach((b, i) => {
+        const vId = otherEnd(b, u), V = atomById(vId);
+        const nx = A.x + L * Math.cos(dirs[i]), ny = A.y + L * Math.sin(dirs[i]);
+        const g = group.get(vId);
+        const dx = nx - V.x, dy = ny - V.y;
+        for (const id of (g.length > 1 ? g : [vId])) { const W = atomById(id); W.x += dx; W.y += dy; placed.add(id); queue.push(id); }
+      });
+    }
+  }
+  changed();
+  showToast('結合の長さと角度を整えました（⌘Z で元に戻せます）');
+}
+// =========================================================
+// コピー・切り取り・貼り付け（⌘C / ⌘X / ⌘V、⌘D で複製）
+// BoronDraw どうし（別のタブも）では構造のまま、ほかのアプリ（PowerPoint など）には画像として貼れる
+// =========================================================
+const CLIP_MARK = 'BoronDraw-clip-v1';
+let clip = null, pasteCount = 0, pasteHandled = false;
+function selectedSubset() {
+  const keys = [...selection];
+  const atomIds = new Set(keys.filter(k => k[0] === 'a').map(k => +k.slice(1)));
+  for (const k of keys) if (k[0] === 'b') { const b = bondById(+k.slice(1)); if (b) { atomIds.add(b.a); atomIds.add(b.b); } }
+  const pick = (arr, ch) => arr.filter(o => selection.has(ch + o.id));
+  const sub = {
+    atoms: mol.atoms.filter(a => atomIds.has(a.id)),
+    bonds: mol.bonds.filter(b => atomIds.has(b.a) && atomIds.has(b.b)),
+    arrows: pick(mol.arrows, 'w'), texts: pick(mol.texts, 't'), brackets: pick(mol.brackets, 'k'), shapes: pick(mol.shapes, 'e'),
+    fills: mol.fills.filter(f => selection.has('f' + f.id) || f.atoms.every(id => atomIds.has(id))).filter(f => f.atoms.every(id => atomIds.has(id))),
+  };
+  const n = sub.atoms.length + sub.arrows.length + sub.texts.length + sub.brackets.length + sub.shapes.length;
+  return n ? JSON.parse(JSON.stringify(sub)) : null;
+}
+function copySelection(cut, quiet) {
+  if (editing) return false;
+  const sub = selectedSubset();
+  if (!sub) { if (!quiet) showToast('コピーするものを選択ツールで選んでください'); return false; }
+  clip = { mark: CLIP_MARK, mol: sub };
+  pasteCount = 0;
+  if (quiet) return true;
+  const json = JSON.stringify(clip);
+  // 画像（選んだものだけ）も一緒にクリップボードへ。PowerPoint や Word にそのまま貼れる
+  const pngPromise = (async () => {
+    const savedMol = mol, savedSel = selection;
+    mol = { ...sub, font: savedMol.font };
+    let got;
+    try { got = getCleanSvg(); } finally { mol = savedMol; selection = savedSel; render(); }
+    if (!got) throw new Error('empty');
+    const c = await ExportImg.svgToCanvas(new XMLSerializer().serializeToString(got.svgEl), got.wPt, got.hPt, 300, null);
+    return new Promise(r => c.toBlob(r, 'image/png'));
+  })();
+  const textBlob = new Blob([json], { type: 'text/plain' });
+  let wrote = false;
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      navigator.clipboard.write([new ClipboardItem({ 'text/plain': textBlob, 'image/png': pngPromise })]).catch(() => navigator.clipboard.writeText(json).catch(() => {}));
+      wrote = true;
+    }
+  } catch (e) { /* 下で文字だけ書く */ }
+  if (!wrote && navigator.clipboard) navigator.clipboard.writeText(json).catch(() => {});
+  pngPromise.catch(() => {});
+  if (cut) {
+    commit();
+    for (const key of selection) {
+      if (key[0] === 'b') deleteBond(+key.slice(1));
+      if (key[0] === 'w') deleteArrow(+key.slice(1));
+      if (key[0] === 't') deleteText(+key.slice(1));
+      if (key[0] === 'k') deleteBracket(+key.slice(1));
+      if (key[0] === 'e') deleteShape(+key.slice(1));
+      if (key[0] === 'f') deleteFill(+key.slice(1));
+    }
+    for (const key of selection) if (key[0] === 'a') deleteAtom(+key.slice(1));
+    selection.clear();
+    changed();
+    showToast('切り取りました（⌘V で貼り付け）');
+  } else showToast('コピーしました（⌘V で貼り付け。PowerPoint などには画像として貼れます）');
+  return true;
+}
+function shiftPoints(o, dx, dy) {
+  if (typeof o.x === 'number' && typeof o.y === 'number') { o.x += dx; o.y += dy; }
+  for (const k in o) {
+    const v = o[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.x === 'number' && typeof v.y === 'number') { v.x += dx; v.y += dy; }
+    if (Array.isArray(v)) for (const q of v) if (q && typeof q === 'object' && typeof q.x === 'number' && typeof q.y === 'number') { q.x += dx; q.y += dy; }
+  }
+}
+function pasteClip(data) {
+  if (!data || !data.mol) return;
+  const src = JSON.parse(JSON.stringify(data.mol));
+  pasteCount++;
+  const off = style.bondLength * 0.8 * pasteCount;
+  commit();
+  const idMap = new Map();
+  for (const a of src.atoms || []) { const nid = nextId++; idMap.set(a.id, nid); a.id = nid; }
+  for (const b of src.bonds || []) { b.id = nextId++; b.a = idMap.get(b.a); b.b = idMap.get(b.b); }
+  for (const f of src.fills || []) { f.id = nextId++; f.atoms = f.atoms.map(id => idMap.get(id)); }
+  for (const key of ['arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) o.id = nextId++;
+  for (const key of ['atoms', 'arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) shiftPoints(o, off, off);
+  const sel = new Set();
+  const add = (key, ch) => { for (const o of src[key] || []) { mol[key].push(o); if (ch) sel.add(ch + o.id); } };
+  add('atoms', 'a'); add('bonds', 'b'); add('arrows', 'w'); add('texts', 't'); add('brackets', 'k'); add('shapes', 'e'); add('fills', 'f');
+  setTool({ kind: 'select' });
+  selection = sel;
+  changed();
+}
+function pasteSoon() {
+  pasteHandled = false;
+  // ブラウザの paste イベント（別のタブでコピーしたもの）を少し待ち、来なければ手元のコピーを貼る
+  setTimeout(() => { if (!pasteHandled && clip && !editing) pasteClip(clip); }, 80);
+}
+document.addEventListener('paste', e => {
+  const t = e.target;
+  if (editing || (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))) return;
+  const txt = e.clipboardData && e.clipboardData.getData('text/plain');
+  if (!txt || txt.indexOf(CLIP_MARK) < 0) return;
+  try {
+    const data = JSON.parse(txt);
+    if (data.mark !== CLIP_MARK) return;
+    e.preventDefault();
+    pasteHandled = true;
+    if (!clip || JSON.stringify(clip) !== txt) { clip = data; pasteCount = 0; }
+    pasteClip(clip);
+  } catch (err) { /* 構造ではない文字 */ }
+});
+
+document.getElementById('clean-btn').addEventListener('click', cleanStructure);
 
 // ダウンロードのメニュー
 const dlBtn = document.getElementById('download-btn'), dlMenu = document.getElementById('download-menu');

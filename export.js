@@ -163,5 +163,5 @@
     }
   }
 
-  window.ExportImg = { init: c => { ctx = c; }, run, pngWithDpi, canvasToTiff };
+  window.ExportImg = { init: c => { ctx = c; }, run, pngWithDpi, canvasToTiff, svgToCanvas };
 })();
