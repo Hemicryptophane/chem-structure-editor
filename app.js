@@ -499,27 +499,29 @@ const B12BR12 = {
   B: [[0,7,'n'],[6,18,'g'],[0,19,'g'],[1,20,'g'],[1,0,'g'],[0,2,'g'],[0,3,'g'],[1,3,'g'],[1,4,'g'],[21,5,'b'],[6,5,'n'],[7,6,'n'],[22,7,'b'],[0,6,'g'],[2,7,'n'],[4,5,'n'],[1,6,'g'],[21,22,'b'],[1,5,'n'],[7,8,'b'],[6,8,'n'],[5,8,'b'],[22,8,'b'],[21,8,'b'],[2,22,'n'],[9,22,'b'],[9,21,'b'],[4,21,'n'],[9,3,'n'],[2,3,'g'],[2,9,'n'],[9,4,'n'],[4,3,'g'],[8,10,'b'],[7,11,'b'],[5,12,'n'],[4,13,'n'],[3,14,'g'],[2,15,'n'],[21,17,'b'],[22,16,'b'],[9,23,'b']],
 };
 // 緑の B、青い Br、手前は太線、奥は灰色
-function placeB12Br12(c) {
+// mono: すべて黒・すべて細い線（塗りなし）
+function placeB12Br12(c, mono) {
   const f = style.bondLength / 14.4;
   const ids = B12BR12.A.map(([x, y, z, el]) => {
     const a = addAtom(c.x + x * f, c.y + y * f, el);
     a.z = z * f;
-    a.color = el === 'B' ? '#339933' : '#0000ff';
+    if (!mono) a.color = el === 'B' ? '#339933' : '#0000ff';
     return a.id;
   });
   for (const [i, j, kind] of B12BR12.B) {
     const b = addBond(ids[i], ids[j], 1);
+    if (mono) continue;
     if (kind === 'g') { b.color = '#999999'; b.depth = -1; }
     if (kind === 'b') { b.stereo = 'bold'; b.depth = 1; }
   }
   // かごの輪郭（外側の 6 個の B）を淡い緑で塗る
-  mol.fills.unshift({ id: nextId++, atoms: [2, 7, 6, 5, 4, 9].map(i => ids[i]), color: '#ddecdd', layer: 'back' });
+  if (!mono) mol.fills.unshift({ id: nextId++, atoms: [2, 7, 6, 5, 4, 9].map(i => ids[i]), color: '#ddecdd', layer: 'back' });
 }
 const BALL_BLUE = '#4a7fe0';
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f', 'cute-blue': '#2f6fd6' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
-  if (variant === 'BBr') return placeB12Br12(c);
+  if (variant === 'BBr' || variant === 'BBr-mono') return placeB12Br12(c, variant === 'BBr-mono');
   const pts = icosaPoints(c, variant);
   const kz = style.bondLength * (variant === 'B' ? 2.4 : 1);
   const ids = pts.map(q => {
@@ -1354,7 +1356,7 @@ function render() {
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
   if (tool.kind === 'icosa' && pointer && !drag) {
-    const br = tool.variant === 'BBr', f = style.bondLength / 14.4;
+    const br = tool.variant === 'BBr' || tool.variant === 'BBr-mono', f = style.bondLength / 14.4;
     const pts = br ? B12BR12.A.map(([x, y]) => ({ x: pointer.x + x * f, y: pointer.y + y * f })) : icosaPoints(pointer, tool.variant);
     for (const [i, j] of (br ? B12BR12.B : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
   }
