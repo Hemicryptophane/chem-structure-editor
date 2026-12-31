@@ -63,7 +63,7 @@ const StructIO = (() => {
 
   // ---------- PDB ----------
   function parsePDB(text) {
-    const atoms = [];
+    const atoms = [], serial = new Map();
     for (const line of text.split(/\r?\n/)) {
       if (/^ENDMDL/.test(line)) break;           // いくつもモデルがあるときは最初だけ
       if (!/^(ATOM  |HETATM)/.test(line)) continue;
@@ -75,9 +75,33 @@ const StructIO = (() => {
       e = e.length > 1 ? e[0].toUpperCase() + e.slice(1).toLowerCase() : e.toUpperCase();
       const res = line.slice(17, 20).trim();
       if (res === 'HOH' || res === 'WAT') continue; // 結晶水は省く
+      serial.set(parseInt(line.slice(6, 11), 10), atoms.length);
       atoms.push({ el: e, x: num(line.slice(30, 38)), y: num(line.slice(38, 46)), z: num(line.slice(46, 54)) });
     }
-    return { atoms };
+    // CONECT があれば結合と次数をそこから読む（同じ相手を 2 回書くと二重結合、という慣例）
+    const tally = new Map();
+    for (const line of text.split(/\r?\n/)) {
+      if (!/^CONECT/.test(line)) continue;
+      const i = serial.get(parseInt(line.slice(6, 11), 10));
+      if (i === undefined) continue;
+      for (let c = 11; c < 31; c += 5) {
+        const j = serial.get(parseInt(line.slice(c, c + 5), 10));
+        if (j === undefined || j === i) continue;
+        const key = i * 1e6 + j;
+        tally.set(key, (tally.get(key) || 0) + 1);
+      }
+    }
+    if (!tally.size) return { atoms };
+    const order = new Map();
+    for (const [key, k] of tally) { const i = Math.floor(key / 1e6), j = key % 1e6; const u = Math.min(i, j) * 1e6 + Math.max(i, j); order.set(u, Math.max(order.get(u) || 0, k)); }
+    // 距離から決めた結合（タンパク質など CONECT が一部だけの場合）に、CONECT の結合と次数を重ねる
+    const bonds = perceiveBonds(atoms).map(([i, j]) => [i, j, 1]);
+    const have = new Map(bonds.map((b, k) => [Math.min(b[0], b[1]) * 1e6 + Math.max(b[0], b[1]), k]));
+    for (const [u, k] of order) {
+      const i = Math.floor(u / 1e6), j = u % 1e6, o = Math.min(3, k);
+      if (have.has(u)) bonds[have.get(u)][2] = o; else bonds.push([i, j, o]);
+    }
+    return { atoms, bonds, orders: [...order.values()].some(o => o > 1) };
   }
 
   // ---------- XYZ ----------
