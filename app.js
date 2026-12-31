@@ -532,10 +532,13 @@ function placeB12Br12(c, mono) {
   // かごの輪郭（外側の 6 個の B）を淡い緑で塗る
   if (!mono) mol.fills.unshift({ id: nextId++, atoms: [2, 7, 6, 5, 4, 9].map(i => ids[i]), color: '#ddecdd', layer: 'back' });
 }
+// 亜鉛錯体（送ってもらった structure.cdx）。座標は pt、中心が (0,0)
+const ZN_CAGE = {"atoms":[{"id":1,"x":29.7,"y":8.01,"el":"Zn"},{"id":2,"x":-24.11,"y":-28,"el":"O"},{"id":3,"x":-18.88,"y":-41.76,"el":"O"},{"id":4,"x":-25.74,"y":50.22,"el":"O"},{"id":5,"x":-30.58,"y":37.35,"el":"O"},{"id":6,"x":-8.98,"y":-9.37,"el":"O"},{"id":7,"x":-10.54,"y":17.95,"el":"O"},{"id":8,"x":51.76,"y":9.73,"el":"N"},{"id":9,"x":27.59,"y":13.3,"el":"N"},{"id":10,"x":34.11,"y":23.53,"el":"N"},{"id":11,"x":35.05,"y":-12.1,"el":"N"},{"id":12,"x":52.83,"y":12.3,"el":"C"},{"id":13,"x":40.57,"y":20.55,"el":"C"},{"id":14,"x":57.01,"y":21.22,"el":"C"},{"id":15,"x":49.01,"y":22.36,"el":"C"},{"id":16,"x":58,"y":-3.52,"el":"C"},{"id":17,"x":47.67,"y":-14.92,"el":"C"},{"id":18,"x":24.32,"y":2.47,"el":"C"},{"id":19,"x":11.44,"y":-5.31,"el":"C"},{"id":20,"x":12.13,"y":-18.29,"el":"C"},{"id":21,"x":0.34,"y":-25.75,"el":"C"},{"id":22,"x":-12.26,"y":-20.11,"el":"C"},{"id":23,"x":-13.22,"y":-7.17,"el":"C"},{"id":24,"x":-1.37,"y":0.17,"el":"C"},{"id":25,"x":-31.42,"y":-24.58,"el":"C"},{"id":26,"x":-28.78,"y":-31.89,"el":"C"},{"id":27,"x":-36.06,"y":-28.49,"el":"C"},{"id":28,"x":-45.51,"y":-17.65,"el":"C"},{"id":29,"x":-48.24,"y":-10.49,"el":"C"},{"id":30,"x":-41.21,"y":-14.48,"el":"C"},{"id":31,"x":-16.94,"y":-50.22,"el":"C"},{"id":32,"x":30.44,"y":37.93,"el":"C"},{"id":33,"x":15.35,"y":40.03,"el":"C"},{"id":34,"x":10.57,"y":43.8,"el":"C"},{"id":35,"x":-3.17,"y":46.94,"el":"C"},{"id":36,"x":-12.1,"y":46.32,"el":"C"},{"id":37,"x":-7.55,"y":42.16,"el":"C"},{"id":38,"x":6.15,"y":39.1,"el":"C"},{"id":39,"x":-34.51,"y":38.81,"el":"C"},{"id":40,"x":-36.69,"y":31.82,"el":"C"},{"id":41,"x":-44.75,"y":20.14,"el":"C"},{"id":42,"x":-50.38,"y":15.11,"el":"C"},{"id":43,"x":-48.38,"y":22.55,"el":"C"},{"id":44,"x":-40.6,"y":34.63,"el":"C"},{"id":45,"x":-31.07,"y":29.88,"el":"C"},{"id":46,"x":37.15,"y":-16.27,"el":"C"},{"id":47,"x":24.61,"y":-14.15,"el":"C"},{"id":48,"x":24.82,"y":-4.49,"el":"C"},{"id":49,"x":13.45,"y":-2.73,"el":"C"},{"id":50,"x":2.15,"y":-10.73,"el":"C"},{"id":51,"x":1.67,"y":-20.2,"el":"C"},{"id":52,"x":12.95,"y":-21.92,"el":"C"},{"id":53,"x":-20.23,"y":-2.95,"el":"C"},{"id":54,"x":-21.04,"y":11.4,"el":"C"},{"id":55,"x":-32.18,"y":17.68,"el":"C"},{"id":56,"x":-42.41,"y":10.03,"el":"C"},{"id":57,"x":-41.71,"y":-4.33,"el":"C"},{"id":58,"x":-30.64,"y":-10.48,"el":"C"},{"id":59,"x":-10.7,"y":32.51,"el":"C"},{"id":60,"x":-51.59,"y":-13.6,"el":"C"},{"id":61,"x":-53.34,"y":18,"el":"C"},{"id":62,"x":-58,"y":1.57,"el":"C"}],"bonds":[{"id":63,"a":1,"b":11,"order":1},{"id":64,"a":1,"b":9,"order":1},{"id":65,"a":1,"b":10,"order":1},{"id":66,"a":1,"b":8,"order":1},{"id":67,"a":2,"b":25,"order":1},{"id":68,"a":2,"b":22,"order":1},{"id":69,"a":3,"b":26,"order":1},{"id":70,"a":3,"b":31,"order":1},{"id":71,"a":4,"b":39,"order":1},{"id":72,"a":4,"b":36,"order":1},{"id":73,"a":5,"b":40,"order":1},{"id":74,"a":5,"b":45,"order":1},{"id":75,"a":6,"b":50,"order":1},{"id":76,"a":6,"b":53,"order":1},{"id":77,"a":7,"b":54,"order":1},{"id":78,"a":7,"b":59,"order":1},{"id":79,"a":8,"b":16,"order":1},{"id":80,"a":8,"b":14,"order":1},{"id":81,"a":8,"b":12,"order":1},{"id":82,"a":9,"b":18,"order":1},{"id":83,"a":9,"b":13,"order":1},{"id":84,"a":10,"b":32,"order":1},{"id":85,"a":10,"b":15,"order":1},{"id":86,"a":11,"b":17,"order":1},{"id":87,"a":11,"b":46,"order":1},{"id":88,"a":12,"b":13,"order":1},{"id":89,"a":14,"b":15,"order":1},{"id":90,"a":16,"b":17,"order":1},{"id":91,"a":18,"b":19,"order":1},{"id":92,"a":19,"b":20,"order":2},{"id":93,"a":21,"b":22,"order":2},{"id":94,"a":23,"b":24,"order":2},{"id":95,"a":25,"b":26,"order":1},{"id":96,"a":25,"b":30,"order":2},{"id":97,"a":26,"b":27,"order":2},{"id":98,"a":27,"b":28,"order":1},{"id":99,"a":28,"b":60,"order":1},{"id":100,"a":28,"b":29,"order":2,"pos":-1},{"id":101,"a":29,"b":62,"order":1},{"id":102,"a":29,"b":30,"order":1},{"id":103,"a":32,"b":33,"order":1},{"id":104,"a":33,"b":34,"order":2},{"id":105,"a":33,"b":38,"order":1},{"id":106,"a":34,"b":35,"order":1},{"id":107,"a":35,"b":36,"order":2},{"id":108,"a":36,"b":37,"order":1},{"id":109,"a":37,"b":38,"order":2},{"id":110,"a":39,"b":44,"order":2},{"id":111,"a":39,"b":40,"order":1},{"id":112,"a":40,"b":41,"order":2},{"id":113,"a":41,"b":42,"order":1},{"id":114,"a":42,"b":62,"order":1},{"id":115,"a":42,"b":43,"order":2,"pos":1},{"id":116,"a":43,"b":61,"order":1},{"id":117,"a":43,"b":44,"order":1},{"id":118,"a":46,"b":47,"order":1},{"id":119,"a":47,"b":52,"order":2},{"id":120,"a":47,"b":48,"order":1},{"id":121,"a":48,"b":49,"order":2},{"id":122,"a":49,"b":50,"order":1},{"id":123,"a":50,"b":51,"order":2},{"id":124,"a":51,"b":52,"order":1},{"id":125,"a":53,"b":58,"order":2},{"id":126,"a":53,"b":54,"order":1},{"id":127,"a":54,"b":55,"order":2},{"id":128,"a":55,"b":56,"order":1},{"id":129,"a":56,"b":57,"order":2,"pos":1},{"id":130,"a":56,"b":61,"order":1},{"id":131,"a":57,"b":60,"order":1},{"id":132,"a":57,"b":58,"order":1},{"id":133,"a":22,"b":23,"order":1},{"id":134,"a":20,"b":21,"order":1},{"id":135,"a":19,"b":24,"order":1}],"fills":[{"id":136,"atoms":[26,27,28,29,30,25],"color":"#e47373","layer":"back"},{"id":137,"atoms":[58,57,56,55,54,53],"color":"#e47373","layer":"back"},{"id":138,"atoms":[34,35,36,37,38,33],"color":"#1f5fbf","layer":"back"},{"id":139,"atoms":[44,43,42,41,40,39],"color":"#e47373","layer":"back"},{"id":140,"atoms":[52,51,50,49,48,47],"color":"#1f5fbf","layer":"back"},{"id":141,"atoms":[20,21,22,23,24,19],"color":"#1f5fbf","layer":"back"}]};
 const BALL_BLUE = '#4a7fe0';
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f', 'cute-blue': '#2f6fd6' };
 // variant: 'plain'（頂点なし）/ 'B'（頂点が B）/ 'dot'（頂点が黒丸）。線はすべて黒の同じ太さ
 function placeIcosahedron(c, variant) {
+  if (variant === 'zncage') return placeUserTemplate({ mol: ZN_CAGE }, c, true);
   if (variant === 'BBr' || variant === 'BBr-mono') return placeB12Br12(c, variant === 'BBr-mono');
   const pts = icosaPoints(c, variant);
   const kz = style.bondLength * (variant === 'B' ? 2.4 : 1);
@@ -1370,7 +1373,10 @@ function render() {
     const ring = ringAt(pointer);
     if (ring) el('polygon', { class: 'fill-preview', points: ring.map(atomById).map(a => `${a.x},${a.y}`).join(' '), fill: fillColor(), opacity: 0.4 }, root);
   }
-  if (tool.kind === 'icosa' && pointer && !drag) {
+  if (tool.kind === 'icosa' && tool.variant === 'zncage' && pointer && !drag) {
+    const pos = new Map(ZN_CAGE.atoms.map(a => [a.id, a]));
+    for (const b of ZN_CAGE.bonds) { const a1 = pos.get(b.a), a2 = pos.get(b.b); el('line', { class: 'preview', x1: pointer.x + a1.x, y1: pointer.y + a1.y, x2: pointer.x + a2.x, y2: pointer.y + a2.y }, root); }
+  } else if (tool.kind === 'icosa' && pointer && !drag) {
     const br = tool.variant === 'BBr' || tool.variant === 'BBr-mono', f = style.bondLength / 14.4;
     const pts = br ? B12BR12.A.map(([x, y]) => ({ x: pointer.x + x * f, y: pointer.y + y * f })) : icosaPoints(pointer, tool.variant);
     for (const [i, j] of (br ? B12BR12.B : ICOSA.E)) el('line', { class: 'preview', x1: pts[i].x, y1: pts[i].y, x2: pts[j].x, y2: pts[j].y }, root);
@@ -2166,7 +2172,7 @@ function setTool(t) {
     document.getElementById('ptable-btn').classList.toggle('active', shown);
     document.getElementById('ptable-label').textContent = shown ? tool.el : '周期表';
   }
-  document.getElementById('hint').textContent = HINTS[tool.kind];
+  document.getElementById('hint').textContent = tool.kind === 'icosa' && tool.variant === 'zncage' ? 'クリックした位置に亜鉛錯体のテンプレートを置く。' : tool.kind === 'usertpl' ? 'クリックした位置にマイテンプレートを置く。' : HINTS[tool.kind];
   svg.style.cursor = tool.kind === 'select' ? 'default' : 'crosshair';
 }
 
@@ -2977,9 +2983,9 @@ function addUserTemplate(sub, name) {
     renderTplMenu();
   }
 }
-function placeUserTemplate(t, p) {
+function placeUserTemplate(t, p, noCommit) {
   const src = JSON.parse(JSON.stringify(t.mol));
-  commit();
+  if (!noCommit) commit();
   const idMap = new Map();
   for (const a of src.atoms || []) { const nid = nextId++; idMap.set(a.id, nid); a.id = nid; }
   for (const b of src.bonds || []) { b.id = nextId++; b.a = idMap.get(b.a); b.b = idMap.get(b.b); }
@@ -2989,7 +2995,7 @@ function placeUserTemplate(t, p) {
   for (const key of ['atoms', 'bonds', 'arrows', 'texts', 'brackets', 'shapes']) for (const o of src[key] || []) mol[key].push(o);
   // 塗りは後ろに敷く（もとの重なり順を保つ）
   for (const f of src.fills || []) { if (f.layer === 'front') mol.fills.push(f); else mol.fills.unshift(f); }
-  changed();
+  if (!noCommit) changed();
 }
 let tplMenu = null;
 const tplBtn = document.getElementById('mytpl-btn');
