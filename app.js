@@ -512,6 +512,8 @@ function placeB12Br12(c) {
     if (kind === 'g') { b.color = '#999999'; b.depth = -1; }
     if (kind === 'b') { b.stereo = 'bold'; b.depth = 1; }
   }
+  // かごの輪郭（外側の 6 個の B）を淡い緑で塗る
+  mol.fills.unshift({ id: nextId++, atoms: [2, 7, 6, 5, 4, 9].map(i => ids[i]), color: '#ddecdd', layer: 'back' });
 }
 const BALL_BLUE = '#4a7fe0';
 const CUTE_COLORS = { 'cute-green': '#2a9d3c', 'cute-orange': '#f7941d', 'cute-purple': '#a3359f', 'cute-blue': '#2f6fd6' };
