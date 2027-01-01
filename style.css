@@ -194,6 +194,11 @@ main { position: relative; }
 .formula-box .fb-row { display: flex; justify-content: space-between; gap: 12px; line-height: 1.6; }
 .formula-box .fb-row span { color: #5b6475; }
 .formula-box b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.formula-box .fb-smiles { display: flex; align-items: center; gap: 8px; line-height: 1.6; max-width: 420px; }
+.formula-box .fb-smiles span { color: #5b6475; flex: none; }
+.formula-box .fb-smiles code { flex: 1; font-family: Menlo, Consolas, monospace; font-size: 11px; word-break: break-all; text-align: right; user-select: all; }
+.formula-box .fb-smiles button { flex: none; font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #c8ced8; border-radius: 5px; background: #f6f7f9; cursor: pointer; }
+.formula-box .fb-smiles button:hover { background: #e9edf3; }
 .formula-box .fb-warn { color: #b45309; font-size: 11px; margin-top: 2px; }
 .dl-wrap { position: relative; display: inline-flex; }
 .dl-menu { position: absolute; top: 100%; left: 0; z-index: 50; margin-top: 4px; background: #fff; border: 1px solid #d6dae2; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 4px; min-width: 250px; display: flex; flex-direction: column; }

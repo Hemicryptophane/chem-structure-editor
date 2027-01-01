@@ -3665,9 +3665,70 @@ function updateFormulaBox() {
     `<div class="fb-row"><span>分子式</span><b>${f || '—'}</b></div>` +
     `<div class="fb-row"><span>分子量</span><b>${r.mw.toFixed(4)}</b></div>` +
     `<div class="fb-row"><span>精密質量</span><b>${r.exact == null ? '—' : r.exact.toFixed(4)}</b></div>` +
-    (r.unknown.length ? `<div class="fb-warn">計算に入っていない略号: ${esc([...new Set(r.unknown)].join(', '))}</div>` : '');
+    (r.unknown.length ? `<div class="fb-warn">計算に入っていない略号: ${esc([...new Set(r.unknown)].join(', '))}</div>` : '') +
+    `<div class="fb-smiles"><span>SMILES</span><code id="fb-smiles-text">…</code><button type="button" id="fb-smiles-copy" title="SMILES をコピー">コピー</button></div>`;
   box.hidden = false;
+  showSmiles(atoms);
 }
+
+// ---- SMILES（OpenChemLib で作る。初めて使うときだけ読み込む） ----
+let smilesOCL = null, smilesKey = '', smilesVal = '';
+function loadSmilesOCL() {
+  if (!smilesOCL) {
+    smilesOCL = (async () => {
+      const OCL = await import('./vendor/openchemlib.js');
+      try { const res = await fetch('vendor/ocl-resources.json'); OCL.Resources.register(await res.text()); } catch (e) { /* SMILES だけなら無くても動く */ }
+      return OCL;
+    })();
+    smilesOCL.catch(() => { smilesOCL = null; });
+  }
+  return smilesOCL;
+}
+// 略号（OH, NH2 のような「元素 + H」だけは元素として扱う。OMe, Ph などは SMILES にできない）
+function smilesElement(at) {
+  if (!at.label || at.label === at.el) return at.el;
+  const m = /^(?:H\d*)?([A-Z][a-z]?)(?:H\d*)?$/.exec(at.label);
+  return m && m[1] === at.el ? at.el : null;
+}
+function smilesMolfile(atoms) {
+  const pos = new Map(atoms.map((at, k) => [at.id, k]));
+  const bonds = mol.bonds.filter(b => pos.has(b.a) && pos.has(b.b));
+  const pad = (v, w) => String(v).padStart(w);
+  const f = v => v.toFixed(4).padStart(10);
+  const s = 1 / (style.bondLength || 14.4);
+  let out = '\n  BoronDraw\n\n' + pad(atoms.length, 3) + pad(bonds.length, 3) + '  0  0  0  0  0  0  0  0999 V2000\n';
+  for (const at of atoms) out += f(at.x * s) + f(-at.y * s) + f(0) + ' ' + smilesElement(at).padEnd(3) + ' 0  0  0  0  0  0  0  0  0  0  0  0\n';
+  for (const b of bonds) {
+    // くさび・破線も立体の情報として渡す（a→b の向きで a が根元）
+    const st = b.stereo === 'wedge' ? 1 : b.stereo === 'hashwedge' ? 6 : 0;
+    out += pad(pos.get(b.a) + 1, 3) + pad(pos.get(b.b) + 1, 3) + pad(Math.min(3, Math.max(1, b.order || 1)), 3) + pad(st, 3) + '\n';
+  }
+  const ch = atoms.filter(at => at.charge);
+  for (let k = 0; k < ch.length; k += 8) {
+    const part = ch.slice(k, k + 8);
+    out += 'M  CHG' + pad(part.length, 3) + part.map(at => pad(pos.get(at.id) + 1, 4) + pad(at.charge, 4)).join('') + '\n';
+  }
+  return out + 'M  END\n';
+}
+async function showSmiles(atoms) {
+  const put = t => { const el = document.getElementById('fb-smiles-text'); if (el) el.textContent = t; };
+  const bad = atoms.filter(at => !smilesElement(at));
+  if (bad.length) { smilesVal = ''; put(`略号（${[...new Set(bad.map(at => at.label))].join(', ')}）があるので作れません`); return; }
+  const molf = smilesMolfile(atoms);
+  if (molf === smilesKey) { put(smilesVal || '—'); return; }
+  try {
+    const OCL = await loadSmilesOCL();
+    const m = OCL.Molecule.fromMolfile(molf);
+    smilesVal = m.toIsomericSmiles();
+  } catch (e) { smilesVal = ''; }
+  smilesKey = molf;
+  // 計算中に選択が変わっていたら、新しい方の表示に任せる
+  if (smilesMolfile(atoms) === molf) put(smilesVal || '作れませんでした');
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#fb-smiles-copy') || !smilesVal) return;
+  navigator.clipboard.writeText(smilesVal).then(() => showToast('SMILES をコピーしました: ' + smilesVal), () => showToast('コピーできませんでした'));
+});
 
 // =========================================================
 // 書式（ACS 1996 / Wiley / RSC）の切り替え
