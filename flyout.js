@@ -58,9 +58,10 @@ window.placeMenu = (menu, anchor) => {
     box.append(face, caret, menu);
     let current = items.find(b => b.dataset.default) || items[0];
     const fixedFace = box.dataset.face;   // 表のボタンを決まった文字にする（例: 整列）
+    const iconItem = box.dataset.icon && items.find(b => b.matches(box.dataset.icon));   // 表のアイコンをいつも同じボタンの絵にする（例: 記号は ℃）
     const show = () => {
       if (fixedFace) face.textContent = fixedFace;
-      else face.innerHTML = current.innerHTML;
+      else face.innerHTML = (iconItem || current).innerHTML;
       if (current.classList.contains('swatch')) {
         // 色のまとめボタン: 表のボタンも今の色の丸にする
         face.classList.add('swatch');
