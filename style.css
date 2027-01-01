@@ -418,3 +418,39 @@ main { position: relative; }
 .tpl-item button { padding: 1px 6px; }
 .tpl-empty { color: #777; padding: 6px 2px; line-height: 1.5; }
 .tpl-hint { color: #999; font-size: 11px; margin-top: 6px; }
+
+/* 縦並び（描画ツールを左の列に） */
+body.vertical-tools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+body.vertical-tools > header.toolbar, body.vertical-tools > footer { grid-column: 1 / -1; }
+body.vertical-tools > main { grid-column: 2; grid-row: 2; }
+.side-bar[hidden] { display: none; }
+.side-bar {
+  grid-column: 1; grid-row: 2;
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 4px;
+  padding: 6px 6px; border-bottom: none; border-right: 1px solid #d6dae2;
+  overflow: visible; z-index: 20;
+}
+.side-bar .group {
+  display: grid; grid-template-columns: repeat(2, 40px); gap: 2px; justify-items: center; align-items: center;
+  padding: 0 0 4px; border-right: none; border-bottom: 1px solid #e3e6ec;
+}
+.side-bar .group:last-child { border-bottom: none; }
+.side-bar .group > button:not(.swatch):not(.color-pal-btn), .side-bar .flyout:not(.swatch-fly) .fly-face { min-width: 36px; width: 38px; padding: 0 4px; }
+.side-bar .swatch-fly .fly-face { width: 22px; margin-right: 0; }
+.side-bar .flyout:not(.swatch-fly) .fly-face { padding-right: 8px; }
+.side-bar .fx-group { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, 40px); gap: 2px; }
+.side-bar .fx-group button { min-width: 0; width: 40px; height: 26px; padding: 0; font-size: 12px; }
+.side-bar .group > button, .side-bar .flyout .fly-face { height: 32px; }
+.side-bar .swatch-fly .fly-face { height: 22px !important; margin: 4px 0; }
+.side-bar .group[aria-label="色"] .color-pal-btn { grid-column: auto; }
+.side-bar .fly-menu, .side-bar .swatch-fly .fly-menu, .side-bar .palette-fly .fly-menu { top: 0; left: calc(100% + 6px); right: auto; }
+
+.brand-col { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-right: 12px; border-right: 1px solid #e3e6ec; }
+.brand-col .brand { border-right: none; padding-right: 0; }
+.toolbar .brand-col #layout-btn { height: 22px; min-width: 0; padding: 0 6px; }
+.toolbar .brand-col #layout-btn svg { width: 16px; height: 16px; stroke-width: 1.6; }
+@media (max-width: 760px) { .brand-col { display: none; } }
