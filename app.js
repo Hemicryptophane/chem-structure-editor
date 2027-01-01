@@ -1762,6 +1762,18 @@ svg.addEventListener('pointerup', evt => {
     return;
   }
 
+  if (tool.kind === 'symbol') {
+    // 記号（+ Δ ‡ ℃ など）: クリックした位置が文字の中心になるように置く
+    commit();
+    const size = style.fontSize * 1.2;
+    const t = { id: nextId++, x: p.x - size * 0.3 * (tool.sym === '℃' ? 1.6 : 1), y: p.y + size * 0.35, size, runs: [{ t: tool.sym, v: 'n', ...(tool.italic ? { i: true } : {}) }] };
+    if (tool.font && tool.font !== 'Arial') t.font = tool.font;
+    if (validColor(tool.color) && tool.color.toLowerCase() !== '#000000') t.color = tool.color;
+    mol.texts.push(t);
+    changed();
+    return;
+  }
+
   if (tool.kind === 'legend') {
     // 凡例: 玉と「= B」の説明文。玉の色は選んでいる色（黒なら淡い赤）
     commit();
@@ -2134,6 +2146,7 @@ document.addEventListener('keydown', evt => {
 // ツールバー
 // =========================================================
 const HINTS = {
+  symbol: 'クリックした位置に記号（+ Δ △ ν ‡ ℃ = > <）を置く。置いた記号は選択ツールで動かせます。',
   legend: '先に色を選んでからクリックすると、玉と「= B」の説明を置く。説明文はテキストツールで書き換え（= BH、= BBr など）。玉は選んで色ボタンで色を変更。',
   icosa: 'クリックした位置に正二十面体（12 頂点）を置く。頂点を B などに変えるには、原子に重ねて元素ボタンを押すか、テキストツールで原子をクリック。',
   chain: 'ドラッグした長さだけアルキル鎖を描く（右に出る数字が結合の数）。原子からドラッグするとつなげて伸ばす。Shiftで角度自由。クリックだけなら3本。',
@@ -2165,6 +2178,7 @@ function setTool(t) {
       (tt === 'shape' && tool.kind === 'shape' && !!tool.ball === (btn.dataset.ball === '1')) ||
       (tt === 'fill' && tool.kind === 'fill') ||
       (tt === 'chain' && tool.kind === 'chain') ||
+      (tt === 'symbol' && tool.kind === 'symbol' && btn.dataset.sym === tool.sym) ||
       (tt === 'legend' && tool.kind === 'legend' && !!tool.solid === (btn.dataset.solid === '1')) ||
       (tt === 'usertpl' && tool.kind === 'usertpl') ||
       (tt === 'icosa' && tool.kind === 'icosa' && (btn.dataset.variant || 'plain') === (tool.variant || 'plain')) ||
@@ -2193,6 +2207,7 @@ for (const btn of document.querySelectorAll('[data-tool]')) {
     else if (tt === 'atom') setTool({ kind: 'atom', el: btn.dataset.el });
     else if (tt === 'arrow') setTool({ kind: 'arrow', arrow: btn.dataset.arrow });
     else if (tt === 'charge') setTool({ kind: 'charge', delta: +btn.dataset.delta });
+    else if (tt === 'symbol') setTool({ kind: 'symbol', sym: btn.dataset.sym, font: btn.dataset.font, italic: btn.dataset.italic === '1' });
     else if (tt === 'legend') setTool({ kind: 'legend', solid: btn.dataset.solid === '1' });
     else if (tt === 'shape') setTool({ kind: 'shape', ball: btn.dataset.ball === '1' });
     else if (tt === 'icosa') setTool({ kind: 'icosa', variant: btn.dataset.variant || 'plain' });

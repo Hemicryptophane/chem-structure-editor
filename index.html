@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>BoronDraw</title>
   <meta name="claude:search" content="BoronDraw: ブラウザで化学構造式を描くエディタ。原子と結合をクリックやドラッグで描き、元素や結合次数を変え、選択・移動・削除・元に戻すができる。白いキャンバスと上部のツールバーで構成された、ChemDrawのような構造式描画ツール。">
-  <link rel="icon" type="image/png" href="favicon.png?v=117">
-  <link rel="stylesheet" href="style.css?v=117">
+  <link rel="icon" type="image/png" href="favicon.png?v=118">
+  <link rel="stylesheet" href="style.css?v=118">
 </head>
 <body>
   <header class="toolbar" role="toolbar" aria-label="ツール">
-  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=117" alt="BoronDraw"></a>
+  <a class="brand" href="manual.html" target="_blank" rel="noopener" title="BoronDraw（使い方を開く）"><img src="logo.png?v=118" alt="BoronDraw"></a>
   <div class="tb-rows">
   <div class="tb-row">
     <div class="group" aria-label="ファイル">
@@ -95,6 +95,7 @@
       <div class="flyout" title="矢印（右下の ▾ で種類を選ぶ）"><button data-tool="arrow" data-arrow="reaction" title="反応矢印"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="12" x2="17" y2="12"/><path d="M22 12 L15 8.5 L16.5 12 L15 15.5 Z" fill="currentColor" stroke-width="1"/></svg></button><button data-tool="arrow" data-arrow="equilibrium" title="平衡矢印"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="9.5" x2="19" y2="9.5"/><path d="M22 9.5 L15 5.5 L16.5 9.5 Z" fill="currentColor" stroke-width="1"/><line x1="5" y1="14.5" x2="22" y2="14.5"/><path d="M2 14.5 L9 18.5 L7.5 14.5 Z" fill="currentColor" stroke-width="1"/></svg></button><button data-tool="arrow" data-arrow="equil-full" title="平衡矢印（2 本の矢印）" data-name="平衡（2本の矢印）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="8" x2="18" y2="8"/><path d="M22 8 L16 5 L17.2 8 L16 11 Z" fill="currentColor" stroke-width="1"/><line x1="6" y1="16" x2="22" y2="16"/><path d="M2 16 L8 13 L6.8 16 L8 19 Z" fill="currentColor" stroke-width="1"/></svg></button><button data-tool="arrow" data-arrow="retro" title="逆合成矢印"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="9.5" x2="17" y2="9.5"/><line x1="2" y1="14.5" x2="17" y2="14.5"/><path d="M14 5 L21.5 12 L14 19"/></svg></button></div>
       <div class="flyout" title="矢印の太さ（選んだ矢印と、これから描く矢印）"><button data-aw="1" data-default="1" title="矢印の太さ: 標準"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="12" x2="21" y2="12" stroke-width="1.0"/></svg></button><button data-aw="1.5" title="矢印の太さ: 1.5 倍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="12" x2="21" y2="12" stroke-width="2.3"/></svg></button><button data-aw="2" title="矢印の太さ: 2 倍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="12" x2="21" y2="12" stroke-width="3.6"/></svg></button><button data-aw="3" title="矢印の太さ: 3 倍"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="12" x2="21" y2="12" stroke-width="4.9"/></svg></button></div>
       <div class="flyout" title="電荷と丸（右下の ▾ で種類を選ぶ）"><button data-name="正電荷 +" data-tool="charge" data-delta="1" title="正電荷（カチオン）+"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></button><button data-name="負電荷 −" data-tool="charge" data-delta="-1" title="負電荷（アニオン）−"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8"/><line x1="8" y1="12" x2="16" y2="12"/></svg></button><button data-name="塗りつぶしの丸" data-tool="shape" title="丸（塗りつぶし円）"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button><button data-tool="shape" data-name="つやのある玉" data-ball="1" title="つやのある玉（色を選んでからクリック、ドラッグで大きさ）"><svg viewBox="0 0 24 24" class="icosa-icon"><defs><radialGradient id="ballicon" cx="0.35" cy="0.32" r="0.75"><stop offset="0" stop-color="#fff"/><stop offset="0.45" stop-color="#ee8f8f"/><stop offset="1" stop-color="#ee8f8f"/></radialGradient></defs><circle cx="12" cy="12" r="7" fill="url(#ballicon)" stroke="#d87070" stroke-width="0.7"/></svg></button></div>
+      <div class="flyout" title="記号（右下の ▾ で種類を選ぶ）"><button data-tool="symbol" data-sym="+" data-font="Arial" data-name="プラス +" data-default="1" title="記号 プラス + を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Arial, serif" fill="currentColor">+</text></svg></button><button data-tool="symbol" data-sym="Δ" data-font="Times New Roman" data-name="加熱 Δ" title="記号 加熱 Δ を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Times New Roman, serif" fill="currentColor">Δ</text></svg></button><button data-tool="symbol" data-sym="△" data-font="Arial" data-name="三角 △" title="記号 三角 △ を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Arial, serif" fill="currentColor">△</text></svg></button><button data-tool="symbol" data-sym="ν" data-font="Times New Roman" data-italic="1" data-name="振動数 ν" title="記号 振動数 ν を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Times New Roman, serif" font-style="italic" fill="currentColor">ν</text></svg></button><button data-tool="symbol" data-sym="‡" data-font="Times New Roman" data-name="遷移状態 ‡" title="記号 遷移状態 ‡ を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Times New Roman, serif" fill="currentColor">‡</text></svg></button><button data-tool="symbol" data-sym="℃" data-font="Arial" data-name="℃" title="記号 ℃ を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="16" stroke="none" font-family="Arial, serif" fill="currentColor">℃</text></svg></button><button data-tool="symbol" data-sym="=" data-font="Arial" data-name="イコール =" title="記号 イコール = を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Arial, serif" fill="currentColor">=</text></svg></button><button data-tool="symbol" data-sym="&gt;" data-font="Arial" data-name="大なり &gt;" title="記号 大なり &gt; を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Arial, serif" fill="currentColor">&gt;</text></svg></button><button data-tool="symbol" data-sym="&lt;" data-font="Arial" data-name="小なり &lt;" title="記号 小なり &lt; を置く"><svg viewBox="0 0 24 24" class="sym-icon"><text x="12" y="18" text-anchor="middle" font-size="21" stroke="none" font-family="Arial, serif" fill="currentColor">&lt;</text></svg></button></div>
       <button data-tool="bracket" title="ポリマー括弧 [ ]n"><b>[ ]</b><sub style="font-size:10px">n</sub></button>
     </div>
     <div class="group" aria-label="丸と塗り">
@@ -148,15 +149,15 @@
     <span id="count"></span>
   </footer>
 
-  <script src="cdx-import.js?v=117"></script>
-  <script src="cdx-export.js?v=117"></script>
-  <script src="formula.js?v=117"></script>
-  <script src="export.js?v=117"></script>
-  <script src="ptable.js?v=117"></script>
-  <script src="palette.js?v=117"></script>
-  <script src="flyout.js?v=117"></script>
-  <script src="struct-io.js?v=117"></script>
-  <script src="model3d.js?v=117"></script>
-  <script src="app.js?v=117"></script>
+  <script src="cdx-import.js?v=118"></script>
+  <script src="cdx-export.js?v=118"></script>
+  <script src="formula.js?v=118"></script>
+  <script src="export.js?v=118"></script>
+  <script src="ptable.js?v=118"></script>
+  <script src="palette.js?v=118"></script>
+  <script src="flyout.js?v=118"></script>
+  <script src="struct-io.js?v=118"></script>
+  <script src="model3d.js?v=118"></script>
+  <script src="app.js?v=118"></script>
 </body>
 </html>
